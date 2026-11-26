@@ -128,6 +128,7 @@ const SVG_LOGOUT = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" 
 const SVG_LOGIN = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3h3a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1h-3"/><polyline points="7 11 4 8 7 5"/><line x1="4" y1="8" x2="12" y2="8"/></svg>`
 const SVG_GLOBE = `<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M2 8h12M8 2c-2 2-3 4-3 6s1 4 3 6M8 2c2 2 3 4 3 6s-1 4-3 6"/></svg>`
 const SVG_PENCIL = `<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 14l1-3.5L11.5 2 14 4.5 5.5 13z"/><path d="M9.5 4l2.5 2.5"/></svg>`
+const SVG_FOLDER = `<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 4.5A1.5 1.5 0 0 1 3 3h3.2l1.6 1.8H13A1.5 1.5 0 0 1 14.5 6.3V12A1.5 1.5 0 0 1 13 13.5H3A1.5 1.5 0 0 1 1.5 12Z"/></svg>`
 const SVG_LOCK = `<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="10" height="8" rx="1.5"/><path d="M5 7V5a3 3 0 0 1 6 0v2"/></svg>`
 
 
@@ -370,6 +371,7 @@ function syncViewerBanner() {
   // Shift main area down when banner is visible
   document.getElementById('main-area').classList.toggle('has-banner', isViewer)
   document.getElementById('top-bar').classList.toggle('has-banner', isViewer)
+  document.getElementById('tab-bar').classList.toggle('has-banner', isViewer)
 }
 
 
@@ -835,15 +837,9 @@ function renderCellDisplay(cell, field, value) {
   cell.innerHTML = ''
   const inner = document.createElement('div')
   inner.className = 'lc-inner' + (value ? '' : ' ph')
-  if (field === 'url' && value && isSafeHref(value)) {
-    const a = Object.assign(document.createElement('a'), {
-      href: value, target: '_blank', rel: 'noopener noreferrer', textContent: value
-    })
-    a.addEventListener('click', e => e.stopPropagation())
-    inner.appendChild(a)
-  } else {
-    inner.textContent = value || (field === 'name' ? 'Name…' : field === 'url' ? 'https://…' : 'Description…')
-  }
+  // Phase 8: the URL is shown as text on the card (so a click can edit it later).
+  // Opening a link will be a separate button; isSafeHref() decides whether it appears.
+  inner.textContent = value || (field === 'name' ? 'Untitled' : field === 'url' ? 'URL not set' : 'No description')
   cell.appendChild(inner)
 }
 
@@ -1014,18 +1010,23 @@ function onLinkDragEnd() {
 // BUILD LINK ROW
 // ══════════════════════════════════════════════════════════════════════
 
-function buildLinkRow(sheetId, folderId, lk) {
-  const row = document.createElement('div')
-  row.className = 'link-row'
-  row.dataset.lid = lk.id
-  row.draggable = false
+// First character of the name, shown on the card's letter tile.
+// Derived every time it is drawn and never stored. Unnamed links show "U" (Untitled).
+function tileLetter(name) {
+  const t = String(name ?? '').trim()
+  return t ? Array.from(t)[0] : 'U'
+}
 
-  const dh = document.createElement('div')
-  dh.className = 'link-drag-hdl'; dh.innerHTML = SVG_DOTS; dh.title = 'Drag to reorder'
-  if (!isViewer) {
-    dh.addEventListener('mousedown', () => { row.draggable = true })
-    dh.addEventListener('mouseup', () => { row.draggable = false })
-  }
+function buildLinkCard(sheetId, folderId, lk) {
+  const card = document.createElement('div')
+  card.className = 'link-card link-row'   // .link-row is kept: handlers and search find cards by it
+  card.dataset.lid = lk.id
+
+  const top = document.createElement('div')
+  top.className = 'lk-top'
+
+  const tile = document.createElement('i')
+  tile.className = 'lk-tile'; tile.textContent = tileLetter(lk.name)
 
   const nmCell = Object.assign(document.createElement('div'), { className: 'link-cell' })
   nmCell.dataset.field = 'name'; renderCellDisplay(nmCell, 'name', lk.name)
@@ -1036,46 +1037,9 @@ function buildLinkRow(sheetId, folderId, lk) {
   const descCell = Object.assign(document.createElement('div'), { className: 'link-cell' })
   descCell.dataset.field = 'description'; renderCellDisplay(descCell, 'description', lk.description)
 
-  const actions = document.createElement('div')
-  actions.className = 'link-actions'
-
-  const copyBtn = document.createElement('button')
-  copyBtn.className = 'lac lac-copy' + (lk.url ? '' : ' lac-disabled')
-  copyBtn.title = lk.url ? 'Copy URL' : 'No URL to copy'
-  copyBtn.innerHTML = SVG_COPY
-  copyBtn.addEventListener('click', e => {
-    e.stopPropagation()
-    const sh2 = state.sheets.find(s => s.id === sheetId)
-    const fo2 = sh2?.folders.find(f => f.id === folderId)
-    const lk2 = fo2?.links.find(l => l.id === lk.id)
-    if (!lk2?.url) return
-    copyToClipboard(lk2.url, copyBtn)
-  })
-
-  actions.appendChild(copyBtn)
-
-  if (!isViewer) {
-    const delBtn = document.createElement('button')
-    delBtn.className = 'lac lac-del'; delBtn.title = 'Delete link'; delBtn.innerHTML = SVG_TRASH
-    delBtn.addEventListener('click', e => { e.stopPropagation(); doDeleteLink(sheetId, folderId, lk.id) })
-    actions.appendChild(delBtn)
-  }
-
-  if (!isViewer) {
-    [nmCell, urlCell, descCell].forEach(cell => {
-      cell.addEventListener('click', () => startCellEdit(cell, sheetId, folderId, lk.id, cell.dataset.field))
-    })
-  }
-
-  if (!isViewer) {
-    row.addEventListener('dragstart', e => onLinkDragStart(e, folderId, lk.id))
-    row.addEventListener('dragover', e => onLinkDragOver(e, row, folderId))
-    row.addEventListener('drop', e => onLinkDrop(e, sheetId, folderId, lk.id))
-    row.addEventListener('dragend', onLinkDragEnd)
-  }
-
-  row.append(dh, nmCell, urlCell, descCell, actions)
-  return row
+  top.append(tile, nmCell)
+  card.append(top, urlCell, descCell)
+  return card
 }
 
 
@@ -1163,6 +1127,100 @@ function navigateToResult(result) {
 // RENDER — MAIN AREA
 // ══════════════════════════════════════════════════════════════════════
 
+function sheetCounts(sheet) {
+  const links = sheet.folders.reduce((n, fo) => n + fo.links.length, 0)
+  return `${plural(sheet.folders.length, 'folder')} · ${plural(links, 'link')}`
+}
+
+// Refreshes the heading and control panel from state. renderTabs() calls this, and most
+// handlers already call renderTabs() after an edit, so the date and counts stay current.
+function syncSheetChrome() {
+  const sh = activeSheet()
+  if (!sh) return
+  const set = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text }
+  set('cp-vis', sh.is_public ? 'Public' : 'Private')
+  set('cp-edited', fmtDate(sh.last_edit_date))
+  set('cp-contents', sheetCounts(sh))
+  const title = document.querySelector('.sheet-title')
+  if (title) title.textContent = sh.name
+}
+
+function buildSheetHead(sheet) {
+  const head = document.createElement('div')
+  head.className = 'sheet-head'
+
+  const left = document.createElement('div')
+  const eyebrow = document.createElement('div')
+  eyebrow.className = 'sheet-eyebrow'; eyebrow.textContent = isViewer ? 'SHEET' : 'YOUR SHEET'
+  const h1 = document.createElement('h1')
+  h1.className = 'sheet-title'; h1.textContent = sheet.name
+  left.append(eyebrow, h1)
+
+  const panel = document.createElement('div')
+  panel.className = 'ctrl-panel'
+  const pe = document.createElement('div')
+  pe.className = 'sheet-eyebrow'; pe.textContent = 'SHEET CONTROLS'
+  panel.appendChild(pe)
+  ;[['Visibility', 'cp-vis'], ['Last edited', 'cp-edited'], ['Contents', 'cp-contents']].forEach(([label, id]) => {
+    const row = document.createElement('div')
+    row.className = 'cp-row'
+    const l = document.createElement('span'); l.textContent = label
+    const v = document.createElement('b'); v.id = id
+    row.append(l, v)
+    panel.appendChild(row)
+  })
+
+  head.append(left, panel)
+  return head
+}
+
+function buildFolderSection(sheet, fo) {
+  const links = [...fo.links].sort((a, b) => a.order - b.order)
+
+  const card = document.createElement('section')
+  card.className = 'folder-card' + (fo.collapsed ? ' collapsed' : '')
+  card.dataset.fid = fo.id
+
+  const hdr = document.createElement('div')
+  hdr.className = 'folder-header'
+
+  const chevron = document.createElement('span')
+  chevron.className = 'folder-chevron'; chevron.innerHTML = SVG_CHEVRON
+
+  const nmEl = document.createElement('span')
+  nmEl.className = 'folder-name'; nmEl.textContent = fo.name
+
+  const badge = document.createElement('span')
+  badge.className = 'folder-badge'; badge.textContent = plural(links.length, 'link').toUpperCase()
+
+  const rule = document.createElement('span')
+  rule.className = 'folder-rule'
+
+  hdr.append(chevron, nmEl, badge, rule)
+  hdr.addEventListener('click', e => {
+    if (e.target.closest('.folder-rename-inp')) return
+    doToggleFolder(sheet.id, fo.id)
+  })
+
+  const body = document.createElement('div')
+  body.className = 'folder-body'
+
+  if (links.length > 0) {
+    const grid = document.createElement('div')
+    grid.className = 'link-grid'
+    links.forEach(lk => grid.appendChild(buildLinkCard(sheet.id, fo.id, lk)))
+    body.appendChild(grid)
+  } else {
+    const empty = document.createElement('div')
+    empty.className = 'folder-empty'
+    empty.textContent = isViewer ? 'No links in this folder.' : 'No links yet'
+    body.appendChild(empty)
+  }
+
+  card.append(hdr, body)
+  return card
+}
+
 function renderMain() {
   const area = document.getElementById('main-area')
 
@@ -1179,108 +1237,30 @@ function renderMain() {
     return
   }
 
+  area.innerHTML = ''
+  area.appendChild(buildSheetHead(sheet))
+
   if (!sheet.folders.length) {
     const adminHint = isViewer ? '' : ' click <strong>+ Add Folder</strong> to get started'
-    area.innerHTML = `
-      <div class="empty-state">
-        <svg width="54" height="54" viewBox="0 0 54 54" fill="none" color="var(--muted)" aria-hidden="true">
-          <path d="M7 44V20a2 2 0 0 1 2-2h13l4.5 4.5H47a2 2 0 0 1 2 2v19.5a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2Z"
-                stroke="currentColor" stroke-width="1.6" fill="none" stroke-linejoin="round"/>
-          <path d="M27 30.5v9M22.5 35h9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
-        </svg>
-        <span>No folders yet${adminHint}</span>
-      </div>`
+    const empty = document.createElement('div')
+    empty.className = 'empty-state in-sheet'
+    empty.innerHTML = `
+      <svg width="54" height="54" viewBox="0 0 54 54" fill="none" color="var(--muted)" aria-hidden="true">
+        <path d="M7 44V20a2 2 0 0 1 2-2h13l4.5 4.5H47a2 2 0 0 1 2 2v19.5a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2Z"
+              stroke="currentColor" stroke-width="1.6" fill="none" stroke-linejoin="round"/>
+        <path d="M27 30.5v9M22.5 35h9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+      </svg>
+      <span>No folders yet${adminHint}</span>`
+    area.appendChild(empty)
+    syncSheetChrome()
     return
   }
 
   const list = document.createElement('div')
   list.id = 'folder-list'
-  const folders = [...sheet.folders].sort((a, b) => a.order - b.order)
-
-  folders.forEach(fo => {
-    const links = [...fo.links].sort((a, b) => a.order - b.order)
-
-    const card = document.createElement('div')
-    card.className = 'folder-card' + (fo.collapsed ? ' collapsed' : '')
-    card.dataset.fid = fo.id
-    card.draggable = false
-
-    const hdr = document.createElement('div')
-    hdr.className = 'folder-header'
-
-    const chevron = document.createElement('span')
-    chevron.className = 'folder-chevron'; chevron.innerHTML = SVG_CHEVRON
-
-    const nmEl = document.createElement('span')
-    nmEl.className = 'folder-name'; nmEl.textContent = fo.name
-
-    const badge = document.createElement('span')
-    badge.className = 'folder-badge'; badge.textContent = links.length
-
-    const dragHdl = document.createElement('span')
-    dragHdl.className = 'folder-drag-hdl'; dragHdl.innerHTML = SVG_DOTS; dragHdl.title = 'Drag to reorder'
-
-    const delBtn = document.createElement('button')
-    delBtn.className = 'folder-del'; delBtn.title = 'Delete folder'; delBtn.innerHTML = SVG_TRASH
-
-    hdr.append(chevron, nmEl, badge)
-
-    if (!isViewer) {
-      dragHdl.addEventListener('mousedown', () => { card.draggable = true })
-      dragHdl.addEventListener('mouseup', () => { card.draggable = false })
-      hdr.append(dragHdl, delBtn)
-    }
-
-    hdr.addEventListener('click', e => {
-      if (e.target.closest('.folder-del') || e.target.closest('.folder-drag-hdl') || e.target.closest('.folder-rename-inp')) return
-      doToggleFolder(sheet.id, fo.id)
-    })
-
-    if (!isViewer) {
-      nmEl.addEventListener('dblclick', e => { e.stopPropagation(); startFolderRename(card, sheet.id, fo.id, nmEl) })
-      delBtn.addEventListener('click', e => { e.stopPropagation(); doDeleteFolder(sheet.id, fo.id) })
-      card.addEventListener('dragstart', e => onFolderDragStart(e, sheet.id, fo.id))
-      card.addEventListener('dragover', e => onFolderDragOver(e, card))
-      card.addEventListener('drop', e => onFolderDrop(e, sheet.id, fo.id))
-      card.addEventListener('dragend', onFolderDragEnd)
-      card.addEventListener('dragend', () => { card.draggable = false })
-    }
-
-    const body = document.createElement('div')
-    body.className = 'folder-body'
-
-    if (links.length > 0) {
-      const colHdr = document.createElement('div')
-      colHdr.className = 'link-col-hdr'
-      colHdr.innerHTML = `<span></span><span>Name</span><span>URL</span><span>Description</span><span></span>`
-      body.appendChild(colHdr)
-      const rowsWrap = document.createElement('div')
-      rowsWrap.className = 'link-rows-wrap'
-      links.forEach(lk => rowsWrap.appendChild(buildLinkRow(sheet.id, fo.id, lk)))
-      body.appendChild(rowsWrap)
-    } else {
-      const empty = document.createElement('div')
-      empty.className = 'folder-empty'
-      empty.textContent = isViewer ? 'No links in this folder.' : 'No links yet — click + Add Link below'
-      body.appendChild(empty)
-    }
-
-    if (!isViewer) {
-      const alBar = document.createElement('div')
-      alBar.className = 'add-link-bar'
-      const alBtn = document.createElement('button')
-      alBtn.className = 'btn-add-link'; alBtn.innerHTML = SVG_PLUS + ' + Add Link'
-      alBtn.addEventListener('click', () => addLink(sheet.id, fo.id))
-      alBar.appendChild(alBtn)
-      body.appendChild(alBar)
-    }
-
-    card.append(hdr, body)
-    list.appendChild(card)
-  })
-
-  area.innerHTML = ''
+  ;[...sheet.folders].sort((a, b) => a.order - b.order).forEach(fo => list.appendChild(buildFolderSection(sheet, fo)))
   area.appendChild(list)
+  syncSheetChrome()
 }
 
 
@@ -1291,6 +1271,10 @@ function renderMain() {
 function renderTabs() {
   const bar = document.getElementById('tab-bar')
   bar.innerHTML = ''
+
+  const sheetsLabel = document.createElement('div')
+  sheetsLabel.className = 'sb-label'; sheetsLabel.textContent = 'SHEETS'
+  bar.appendChild(sheetsLabel)
 
   orderedSheets().forEach(sheet => {
     const tab = document.createElement('div')
@@ -1303,9 +1287,12 @@ function renderTabs() {
     nm.className = 'tab-name'; nm.textContent = sheet.name
 
     const dt = document.createElement('span')
-    dt.className = 'tab-date'; dt.textContent = fmtDate(sheet.last_edit_date)
+    dt.className = 'tab-date'; dt.textContent = 'Edited ' + fmtDate(sheet.last_edit_date)
 
-    tab.append(nm, dt)
+    const text = document.createElement('span')
+    text.className = 'tab-text'
+    text.append(nm, dt)
+    tab.appendChild(text)
 
     if (!isViewer) {
       // Public/private toggle icon
@@ -1325,7 +1312,11 @@ function renderTabs() {
       edit.className = 'tab-edit'; edit.title = 'Rename sheet'; edit.innerHTML = SVG_PENCIL
       edit.addEventListener('click', e => { e.stopPropagation(); startRename(tab, sheet, nm) })
 
-      tab.append(edit, pub, del)
+      const tools = document.createElement('span')
+      tools.className = 'tab-tools'
+      tools.append(edit, pub, del)
+      tab.appendChild(tools)
+
       // Double-clicking the name still works as a shortcut
       tab.addEventListener('dblclick', e => {
         if (e.target.closest('.tab-del, .tab-pub, .tab-edit')) return
@@ -1348,10 +1339,44 @@ function renderTabs() {
 
   if (!isViewer) {
     const plus = document.createElement('div')
-    plus.id = 'tab-add'; plus.title = 'New sheet'; plus.textContent = '+'
+    plus.id = 'tab-add'; plus.title = 'New sheet'; plus.textContent = '+ New sheet'
     plus.addEventListener('click', startCreate)
     bar.appendChild(plus)
   }
+
+  // Folders of the active sheet (display only in Stage 1)
+  const sh = activeSheet()
+  if (sh) {
+    const foldersLabel = document.createElement('div')
+    foldersLabel.className = 'sb-label'; foldersLabel.textContent = 'FOLDERS'
+    bar.appendChild(foldersLabel)
+
+    const folders = [...sh.folders].sort((a, b) => a.order - b.order)
+    if (!folders.length) {
+      const none = document.createElement('div')
+      none.className = 'sb-empty'; none.textContent = 'No folders yet'
+      bar.appendChild(none)
+    }
+    folders.forEach(fo => {
+      const row = document.createElement('div')
+      row.className = 'sb-folder'
+      row.dataset.fid = fo.id
+
+      const ico = document.createElement('span')
+      ico.className = 'sb-folder-ico'; ico.innerHTML = isViewer ? SVG_FOLDER : SVG_DOTS
+
+      const name = document.createElement('span')
+      name.className = 'sb-folder-name'; name.textContent = fo.name
+
+      const count = document.createElement('em')
+      count.className = 'sb-folder-count'; count.textContent = fo.links.length
+
+      row.append(ico, name, count)
+      bar.appendChild(row)
+    })
+  }
+
+  syncSheetChrome()
 }
 
 function startRename(tab, sheet, nm) {
