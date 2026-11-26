@@ -33,6 +33,25 @@ body.light {
 }
 
 /* ══════════════════════════════════════════════════════════════════
+   SURFACE LAYERS  (Phase 8)
+   Three roles built ONLY from the existing colour tokens — no new colour values.
+   frame = top bar + sidebar, main = content area, card = link cards + control panel.
+   Dark:  frame --bg (darkest) · main --sb · card --card2 (lightest)
+   Light: frame --bg (white)   · main --sb (light grey) · card --bg (white)
+══════════════════════════════════════════════════════════════════ */
+:root {
+  --s-frame: var(--bg);
+  --s-main: var(--sb);
+  --s-card: var(--card2);
+}
+
+body.light {
+  --s-frame: var(--bg);
+  --s-main: var(--sb);
+  --s-card: var(--bg);
+}
+
+/* ══════════════════════════════════════════════════════════════════
    RESET
 ══════════════════════════════════════════════════════════════════ */
 *,
@@ -146,7 +165,7 @@ body,
   align-items: center;
   gap: 14px;
   padding: 0 20px;
-  background: var(--bg);
+  background: var(--s-frame);
   border-bottom: 1px solid var(--b1);
 }
 
@@ -156,7 +175,7 @@ body,
   overflow-y: auto;
   overflow-x: hidden;
   padding: 28px 40px 120px;
-  background: var(--bg);
+  background: var(--s-main);
 }
 
 /* ══════════════════════════════════════════════════════════════════
@@ -253,7 +272,7 @@ body,
   padding: 18px 14px;
   overflow-x: hidden;
   overflow-y: auto;
-  background: var(--sb);
+  background: var(--s-frame);
   border-right: 1px solid var(--b1);
 }
 
@@ -673,7 +692,7 @@ body,
   display: flex;
   justify-content: center;
   padding: 18px 24px 18px;
-  background: linear-gradient(to top, var(--bg) 55%, transparent);
+  background: linear-gradient(to top, var(--s-main) 55%, transparent);
   z-index: 90;
   pointer-events: none;
 }
@@ -734,7 +753,7 @@ body,
   flex-direction: column;
   gap: 7px;
   padding: 12px 16px;
-  background: var(--card);
+  background: var(--s-card);
   border: 1px solid var(--b1);
   border-radius: 10px;
 }
@@ -843,7 +862,7 @@ body,
 .link-card {
   min-width: 0;
   padding: 14px;
-  background: var(--card);
+  background: var(--s-card);
   border: 1px solid var(--b1);
   border-radius: 10px;
   transition: border-color 0.15s;
@@ -865,8 +884,8 @@ body,
   width: 28px;
   height: 28px;
   border-radius: 7px;
-  background: var(--card2);
-  border: 1px solid var(--b1);
+  background: var(--b1);
+  border: 1px solid var(--b2);
   color: var(--rust2);
   font-family: 'Syne', sans-serif;
   font-weight: 700;
