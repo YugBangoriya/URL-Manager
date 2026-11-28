@@ -969,12 +969,205 @@ body,
 }
 
 .folder-empty {
-  padding: 14px 12px;
+  padding: 14px 0;
   font-family: 'DM Sans', sans-serif;
   font-size: 13px;
   color: var(--muted);
-  text-align: center;
-  border-top: 1px solid var(--b1);
+}
+
+.folder-card {
+  scroll-margin-top: 64px;
+}
+
+/* Chip row: jump to a folder. Sticks to the top while scrolling. */
+.chip-row {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  gap: 8px;
+  margin: 20px -40px 0;
+  padding: 10px 40px;
+  overflow-x: auto;
+  background: var(--s-main);
+}
+
+.chip {
+  flex-shrink: 0;
+  padding: 6px 13px;
+  font-family: 'DM Sans', sans-serif;
+  font-size: 13px;
+  color: var(--dim);
+  background: transparent;
+  border: 1px solid var(--b2);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s, background 0.15s;
+}
+
+.chip:hover {
+  color: var(--white);
+}
+
+.chip.current {
+  color: var(--white);
+  background: var(--card2);
+  border-color: var(--rust2);
+}
+
+/* Folder delete button (owner only) */
+.folder-del {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: none;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  border-radius: 4px;
+  opacity: 0;
+  transition: opacity 0.15s, color 0.15s, background 0.15s;
+}
+
+.folder-header:hover .folder-del,
+.folder-del:focus-visible {
+  opacity: 1;
+}
+
+.folder-del:hover {
+  color: var(--rust2);
+  background: var(--b2);
+}
+
+/* Card actions: copy, open, delete, drag handle */
+.link-actions {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.lac {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: none;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  border-radius: 4px;
+  text-decoration: none;
+  opacity: 0;
+  transition: opacity 0.15s, color 0.15s, background 0.15s;
+}
+
+.link-row:hover .lac,
+.lac:focus-visible {
+  opacity: 1;
+}
+
+.lac:hover {
+  color: var(--white);
+  background: var(--b2);
+}
+
+.lac.copy-done {
+  color: var(--green);
+  opacity: 1 !important;
+}
+
+.lac.lac-disabled {
+  opacity: 0.18 !important;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+.lac.lac-del:hover {
+  color: var(--rust2);
+}
+
+.lac.lac-drag {
+  cursor: grab;
+}
+
+.link-card.dragging {
+  opacity: 0.35;
+}
+
+.link-card.link-drag-over {
+  box-shadow: inset 3px 0 0 var(--rust2);
+}
+
+/* Dashed "+ Add link" card at the end of each folder */
+.add-card {
+  min-height: 96px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'DM Sans', sans-serif;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+  background: transparent;
+  border: 1px dashed var(--b2);
+  border-radius: 10px;
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s;
+}
+
+.add-card:hover {
+  color: var(--rust2);
+  border-color: var(--rust);
+}
+
+/* Editing a field on a card */
+.link-card .link-cell[data-field="url"] .link-cell-inp {
+  font-family: 'DM Mono', monospace;
+  font-size: 11px;
+  color: var(--blue);
+}
+
+.link-card .link-cell[data-field="description"] .link-cell-inp {
+  font-size: 12px;
+}
+
+/* Finger-sized, always-visible controls on touch screens */
+@media (hover: none) {
+
+  .lac,
+  .folder-del {
+    opacity: 1;
+    width: 30px;
+    height: 30px;
+  }
+}
+
+/* Sidebar folder rows: click to jump, drag to reorder (owner) */
+.sb-folder {
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.sb-folder:hover {
+  background: var(--b1);
+}
+
+.sb-folder.current {
+  background: var(--card2);
+  color: var(--white);
+}
+
+.sb-folder.dragging {
+  opacity: 0.3;
+}
+
+.sb-folder.drag-over {
+  box-shadow: inset 0 2px 0 var(--rust2);
 }
 
 /* ══════════════════════════════════════════════════════════════════
@@ -1175,6 +1368,12 @@ body,
 
   .sheet-title {
     font-size: 30px;
+  }
+
+  .chip-row {
+    margin-left: -14px;
+    margin-right: -14px;
+    padding: 10px 14px;
   }
 }
 
