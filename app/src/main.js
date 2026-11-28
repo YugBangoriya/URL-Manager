@@ -382,10 +382,18 @@ function syncViewerBanner() {
 // THEME TOGGLE
 // ══════════════════════════════════════════════════════════════════════
 
+// The sidebar's theme switch is ON while the light theme is active.
+function syncThemeSwitches() {
+  const light = document.body.classList.contains('light')
+  document.querySelectorAll('.theme-switch').forEach(sw => sw.classList.toggle('on', light))
+  document.querySelectorAll('.sb-theme').forEach(b => b.setAttribute('aria-checked', String(light)))
+}
+
 function toggleTheme() {
   const isNowLight = document.body.classList.toggle('light')
   state.settings.theme = isNowLight ? 'light' : 'dark'
   localStorage.setItem('urlmgr_theme', state.settings.theme)
+  syncThemeSwitches()
   const btn = document.getElementById('btn-theme')
   if (!btn) return
   btn.innerHTML = isNowLight ? SVG_MOON : SVG_SUN
@@ -1212,6 +1220,11 @@ function syncSheetChrome() {
   if (!sh) return
   const set = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text }
   set('cp-vis', sh.is_public ? 'Public' : 'Private')
+  const visSw = document.getElementById('cp-vis-sw')
+  if (visSw) {
+    visSw.setAttribute('aria-checked', String(!!sh.is_public))
+    visSw.querySelector('.tool-switch')?.classList.toggle('on', !!sh.is_public)
+  }
   set('cp-edited', fmtDate(sh.last_edit_date))
   set('cp-contents', sheetCounts(sh))
   const title = document.querySelector('.sheet-title')
@@ -1233,19 +1246,43 @@ function buildSheetHead(sheet) {
   h1.className = 'sheet-title'; h1.textContent = sheet.name
   left.append(eyebrow, h1)
 
+  // Control panel. The owner can change visibility and delete the sheet here;
+  // visitors get the same facts as plain text, with no controls in the page at all.
   const panel = document.createElement('div')
   panel.className = 'ctrl-panel'
   const pe = document.createElement('div')
-  pe.className = 'sheet-eyebrow'; pe.textContent = 'SHEET CONTROLS'
+  pe.className = 'sheet-eyebrow'; pe.textContent = isViewer ? 'SHEET DETAILS' : 'SHEET CONTROLS'
   panel.appendChild(pe)
-  ;[['Visibility', 'cp-vis'], ['Last edited', 'cp-edited'], ['Contents', 'cp-contents']].forEach(([label, id]) => {
-    const row = document.createElement('div')
-    row.className = 'cp-row'
+
+  const row = (label, content) => {
+    const r = document.createElement('div')
+    r.className = 'cp-row'
     const l = document.createElement('span'); l.textContent = label
-    const v = document.createElement('b'); v.id = id
-    row.append(l, v)
-    panel.appendChild(row)
-  })
+    r.append(l, content)
+    panel.appendChild(r)
+  }
+  const value = id => { const b = document.createElement('b'); b.id = id; return b }
+
+  if (isViewer) {
+    row('Visibility', value('cp-vis'))
+  } else {
+    const sw = document.createElement('button')
+    sw.className = 'sw-btn'; sw.id = 'cp-vis-sw'; sw.setAttribute('role', 'switch')
+    sw.title = 'Public sheets can be seen by visitors. Click to change.'
+    const knob = document.createElement('i'); knob.className = 'tool-switch'
+    sw.append(value('cp-vis'), knob)
+    sw.addEventListener('click', () => doToggleSheetPublic(sheet.id))
+    row('Visibility', sw)
+  }
+  row('Last edited', value('cp-edited'))
+  row('Contents', value('cp-contents'))
+
+  if (!isViewer) {
+    const del = document.createElement('button')
+    del.className = 'cp-danger'; del.id = 'cp-delete'; del.textContent = 'Delete sheet'
+    del.addEventListener('click', () => doDeleteSheet(sheet.id))
+    row('Danger zone', del)
+  }
 
   head.append(left, panel)
   return head
@@ -1415,6 +1452,42 @@ function renderMain() {
 // RENDER — TAB BAR
 // ══════════════════════════════════════════════════════════════════════
 
+// Sidebar footer: owner sees Export, Import, theme and Log out; visitors see theme and Login.
+// These reuse the same handlers as the top-bar buttons (which return on phones).
+function buildSidebarTools() {
+  const box = document.createElement('div')
+  box.className = 'sb-tools'
+
+  const tool = (label, icon, title, onClick) => {
+    const b = document.createElement('button')
+    b.className = 'sb-tool'; b.title = title
+    const l = document.createElement('span'); l.textContent = label
+    const i = document.createElement('span'); i.className = 'sb-tool-ico'; i.innerHTML = icon
+    b.append(l, i)
+    b.addEventListener('click', onClick)
+    box.appendChild(b)
+    return b
+  }
+
+  if (!isViewer) {
+    tool('Export backup', SVG_EXPORT, 'Export data as JSON', exportData)
+    tool('Import backup', SVG_IMPORT, 'Import a backup (adds it, replaces nothing)', importData)
+  }
+
+  const theme = document.createElement('button')
+  theme.className = 'sb-tool sb-theme'; theme.setAttribute('role', 'switch'); theme.title = 'Switch between dark and light theme'
+  const tl = document.createElement('span'); tl.textContent = 'Light theme'
+  const tsw = document.createElement('i'); tsw.className = 'tool-switch theme-switch'
+  theme.append(tl, tsw)
+  theme.addEventListener('click', toggleTheme)
+  box.appendChild(theme)
+
+  if (!isViewer) tool('Log out', SVG_LOGOUT, 'Logout', async () => { await signOut() })
+  else tool('Login', SVG_LOGIN, 'Admin Login', showAuthModal)
+
+  return box
+}
+
 function renderTabs() {
   const bar = document.getElementById('tab-bar')
   bar.innerHTML = ''
@@ -1531,6 +1604,8 @@ function renderTabs() {
     })
   }
 
+  bar.appendChild(buildSidebarTools())
+  syncThemeSwitches()
   syncSheetChrome()
 }
 
