@@ -15,6 +15,15 @@
 
 <body>
 
+  <!-- Applies the saved theme before anything is drawn. It only reads; it stores nothing. -->
+  <script>try { if (localStorage.getItem('urlmgr_theme') === 'light') document.body.classList.add('light') } catch (e) { }</script>
+
+  <!-- ── Splash: shown only while data loads, then removed ──────────── -->
+  <div id="splash" aria-hidden="true">
+    <div class="splash-mark"><span class="b-url">url</span><span class="b-mgr">mgr</span></div>
+    <div class="splash-line"><i></i></div>
+  </div>
+
   <!-- ── Viewer mode banner (shown when not authenticated) ──────────── -->
   <div id="viewer-banner" style="display:none">
     <span>👁 Viewer Mode — Demo Access Only</span>

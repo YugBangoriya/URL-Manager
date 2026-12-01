@@ -46,6 +46,7 @@ let linkDragId = null
 let linkDragFolderId = null
 let currentFolderId = null    // Phase 8: folder currently in view (chip + sidebar highlight)
 let _folderObserver = null     // Phase 8: watches which folder section is in view
+let _firstPaint = true         // Phase 8: entrance animation only on first paint and sheet switches
 
 
 // ══════════════════════════════════════════════════════════════════════
@@ -1235,6 +1236,43 @@ function syncSheetChrome() {
   })
 }
 
+// Phones: the sidebar is hidden, so sheets become a row of chips (CSS shows it on narrow windows only).
+function buildSheetChips() {
+  const row = document.createElement('div')
+  row.className = 'sheet-chips'
+  orderedSheets().forEach(sh => {
+    const chip = document.createElement('button')
+    chip.className = 'chip' + (sh.id === state.settings.activeSheetId ? ' current' : '')
+    chip.textContent = sh.name
+    chip.addEventListener('click', () => { if (sh.id !== state.settings.activeSheetId) activateSheet(sh.id) })
+    row.appendChild(chip)
+  })
+  if (!isViewer) {
+    const add = document.createElement('button')
+    add.className = 'chip chip-add'; add.title = 'New sheet'; add.textContent = '+'
+    add.addEventListener('click', startCreate)
+    row.appendChild(add)
+  }
+  return row
+}
+
+// Phones: rename the sheet from a pencil next to its title (desktop uses the sidebar pencil).
+function startTitleRename(sheet, h1) {
+  if (h1.querySelector('input')) return
+  const inp = Object.assign(document.createElement('input'), {
+    type: 'text', className: 'title-rename-input', value: sheet.name, maxLength: 48
+  })
+  h1.textContent = ''; h1.appendChild(inp); inp.focus(); inp.select()
+  let done = false
+  const commit = () => { if (done) return; done = true; doRenameSheet(sheet.id, inp.value.trim() || sheet.name) }
+  const cancel = () => { if (done) return; done = true; h1.textContent = sheet.name }
+  inp.addEventListener('blur', commit)
+  inp.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); commit() }
+    if (e.key === 'Escape') { e.preventDefault(); cancel() }
+  })
+}
+
 function buildSheetHead(sheet) {
   const head = document.createElement('div')
   head.className = 'sheet-head'
@@ -1244,7 +1282,17 @@ function buildSheetHead(sheet) {
   eyebrow.className = 'sheet-eyebrow'; eyebrow.textContent = isViewer ? 'SHEET' : 'YOUR SHEET'
   const h1 = document.createElement('h1')
   h1.className = 'sheet-title'; h1.textContent = sheet.name
-  left.append(eyebrow, h1)
+  if (isViewer) {
+    left.append(eyebrow, h1)
+  } else {
+    const titleRow = document.createElement('div')
+    titleRow.className = 'sheet-title-row'
+    const pencil = document.createElement('button')
+    pencil.className = 'title-edit'; pencil.title = 'Rename sheet'; pencil.innerHTML = SVG_PENCIL
+    pencil.addEventListener('click', () => startTitleRename(sheet, h1))
+    titleRow.append(h1, pencil)
+    left.append(eyebrow, titleRow)
+  }
 
   // Control panel. The owner can change visibility and delete the sheet here;
   // visitors get the same facts as plain text, with no controls in the page at all.
@@ -1295,7 +1343,7 @@ function scrollBehavior() {
 // Highlights the chip and sidebar row of the folder currently in view.
 function setCurrentFolder(fid) {
   currentFolderId = fid
-  document.querySelectorAll('.chip, .sb-folder').forEach(el => el.classList.toggle('current', el.dataset.fid === fid))
+  document.querySelectorAll('.chip-row .chip, .sb-folder').forEach(el => el.classList.toggle('current', el.dataset.fid === fid))
 }
 
 // Watches the folder sections and marks the topmost one in view as current.
@@ -1326,6 +1374,9 @@ function jumpToFolder(folderId) {
   if (fo.collapsed) doToggleFolder(sh.id, fo.id)
   setCurrentFolder(folderId)
   card.scrollIntoView({ behavior: scrollBehavior(), block: 'start' })
+  const hdr = card.querySelector('.folder-header')
+  hdr.classList.remove('jump-pulse'); void hdr.offsetWidth; hdr.classList.add('jump-pulse')
+  hdr.addEventListener('animationend', () => hdr.classList.remove('jump-pulse'), { once: true })
 }
 
 function buildChipRow(sheet) {
@@ -1383,7 +1434,11 @@ function buildFolderSection(sheet, fo) {
   if (links.length > 0 || !isViewer) {
     const grid = document.createElement('div')
     grid.className = 'link-grid'
-    links.forEach(lk => grid.appendChild(buildLinkCard(sheet.id, fo.id, lk)))
+    links.forEach((lk, i) => {
+      const c = buildLinkCard(sheet.id, fo.id, lk)
+      c.style.setProperty('--i', Math.min(i, 8))
+      grid.appendChild(c)
+    })
     if (!isViewer) {
       const add = document.createElement('button')
       add.className = 'add-card'; add.textContent = '+ Add link'
@@ -1415,10 +1470,13 @@ function renderMain() {
 
   if (!sheet) {
     area.innerHTML = `<div class="empty-state"><span>No sheets found.</span></div>`
+    _firstPaint = false
     return
   }
 
   area.innerHTML = ''
+  area.classList.toggle('animate-in', _switchingSheet || _firstPaint)
+  area.appendChild(buildSheetChips())
   area.appendChild(buildSheetHead(sheet))
 
   if (!sheet.folders.length) {
@@ -1434,6 +1492,7 @@ function renderMain() {
       <span>No folders yet${adminHint}</span>`
     area.appendChild(empty)
     syncSheetChrome()
+    _firstPaint = false
     return
   }
 
@@ -1445,6 +1504,7 @@ function renderMain() {
   area.appendChild(list)
   syncSheetChrome()
   watchCurrentFolder()
+  _firstPaint = false
 }
 
 
@@ -1627,9 +1687,10 @@ function startRename(tab, sheet, nm) {
   })
 }
 
-function startCreate() {
-  const bar = document.getElementById('tab-bar')
-  const plus = document.getElementById('tab-add')
+function startCreate(e) {
+  // Called from the sidebar "+ New sheet" or from the phone "+" chip: the input appears just before it
+  const plus = (e && e.currentTarget && e.currentTarget.isConnected) ? e.currentTarget : document.getElementById('tab-add')
+  const bar = plus.parentNode
   if (bar.querySelector('.tab-create-input')) return
   const inp = Object.assign(document.createElement('input'), {
     type: 'text', className: 'tab-create-input', placeholder: 'Sheet name…', maxLength: 48
@@ -1667,24 +1728,41 @@ function renderAll() {
 // INIT
 // ══════════════════════════════════════════════════════════════════════
 
+// Splash screen: shown only while data loads. Never shorter than about 400 ms so it does not
+// flash, always removed afterwards, and it stores nothing in the browser.
+function hideSplash(startedAt) {
+  const el = document.getElementById('splash')
+  if (!el) return
+  const wait = Math.max(0, 400 - (performance.now() - startedAt))
+  setTimeout(() => {
+    el.classList.add('hide')
+    setTimeout(() => el.remove(), 300)
+  }, wait)
+}
+
 async function init() {
-  // 1. Apply saved theme before first render to avoid flash
-  if (state.settings.theme === 'light') document.body.classList.add('light')
+  const startedAt = performance.now()
+  try {
+    // 1. Apply saved theme before first render to avoid flash
+    if (state.settings.theme === 'light') document.body.classList.add('light')
 
-  // 2. Show loading state while we check auth + fetch data
-  document.getElementById('main-area').innerHTML = `<div class="loading-state">Loading…</div>`
+    // 2. Show loading state while we check auth + fetch data
+    document.getElementById('main-area').innerHTML = `<div class="loading-state">Loading…</div>`
 
-  // 3. Check auth
-  const session = await getSession()
-  currentUser = session?.user ?? null
-  isViewer = !currentUser
+    // 3. Check auth
+    const session = await getSession()
+    currentUser = session?.user ?? null
+    isViewer = !currentUser
 
-  // 4. Load data from Supabase
-  await loadData()
+    // 4. Load data from Supabase
+    await loadData()
 
-  // 5. Build top-bar buttons and render everything
-  initTopActions()
-  renderAll()
+    // 5. Build top-bar buttons and render everything
+    initTopActions()
+    renderAll()
+  } finally {
+    hideSplash(startedAt)
+  }
 
   // 6. Wire Add Folder button
   document.getElementById('btn-add-folder').addEventListener('click', addFolder)
