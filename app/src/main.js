@@ -1611,6 +1611,9 @@ function renderTabs() {
     tab.addEventListener('click', e => {
       if (e.target.classList.contains('tab-del') || e.target.classList.contains('tab-pub')) return
       if (tab.querySelector('.tab-rename-input')) return
+      // Clicking the sheet that is already open does nothing. Redrawing the list on that click
+      // replaced the tab under the mouse, so the second click of a double-click never reached it.
+      if (sheet.id === state.settings.activeSheetId) return
       activateSheet(sheet.id)
     })
 
