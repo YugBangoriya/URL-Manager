@@ -38,14 +38,15 @@ So I built it. For one user, me, with no plan to turn it into a product. That co
 
 ## What it is
 
-URL Manager organises links in three levels. **Sheets** run along the bottom of the screen like the tabs in Google Sheets. Each sheet holds **folders** that collapse and expand. Each folder holds **links** with three optional fields: name, URL and description. Nothing is required, so saving a link is never blocked by a form.
+URL Manager organises links in three levels. **Sheets** are listed in a sidebar on the left (on a phone they become a row of chips at the top). Each sheet opens as one page that holds all of its **folders**, which collapse and expand, with chips that jump straight to any folder. Each folder holds **links**, shown as cards with three optional fields: name, URL and description. Nothing is required, so saving a link is never blocked by a form.
 
-- Edit anything in place: click a cell, type, press Enter. No popups.
+- Edit anything in place: click a name, URL or description, type, press Enter. No popups.
+- Rename sheets and folders where they are: the pencil beside a sheet, or a double-click on a folder name.
 - Copy any URL with one click, or open it in a new tab.
 - Search every sheet, folder and link at once. Picking a result jumps to the link and highlights it.
 - Drag to reorder sheets, folders and links.
 - Every sheet shows when it was last edited, so it's easy to tell whether a backup is out of date.
-- Dark by default, with a light mode. Works on a phone.
+- Dark by default, with a light mode. Works on a phone. (Reordering by dragging needs a mouse; on a phone you can still add, edit, copy, open and delete.)
 - Export everything as a JSON backup, and import it back whenever you need to.
 
 ## It started as one HTML file
@@ -56,7 +57,7 @@ It came together in about a week, in five stages (shell and sheets, folders and 
 
 A few small decisions from that version are still the ones I care about most:
 
-- **Tabs sit at the bottom**, like a spreadsheet, because that's where my hands already expect them.
+- **Tabs sit at the bottom**, like a spreadsheet, because that's where my hands already expect them. (The third version moved sheets to a sidebar; the reason is below.)
 - **Editing is inline**, because a popup turns "copy a link quickly" into three clicks.
 - **Every sheet carries a last-edited date**, so I can tell at a glance whether my Google Drive backup still matches the app.
 - **Deleting asks for confirmation, and the confirm button never appears where the trash icon was.** A double-click can't delete anything.
@@ -94,13 +95,34 @@ Supabase won. There were two reasons to move, and I'd rather be upfront about bo
 
 Two design decisions shaped it.
 
-**One address, two modes.** There is no separate demo page. Anyone who opens the link without logging in lands in *viewer mode*: read-only, a banner across the top, and only the sheets I've marked public (the globe icon on a tab). When I log in, the same page becomes the full manager with every sheet. Same interface, different permissions.
+**One address, two modes.** There is no separate demo page. Anyone who opens the link without logging in lands in *viewer mode*: read-only, a banner across the top, and only the sheets I've marked public (the globe icon beside the sheet name). When I log in, the same page becomes the full manager with every sheet. Same interface, different permissions.
 
 **The page can lie; the database can't.** In viewer mode the edit buttons aren't just disabled, they're absent. But hiding buttons proves nothing, because anyone can open the browser's developer tools and call the API directly. The real lock sits in the database. Row Level Security policies in PostgreSQL decide what every request may read or write, so private rows are never returned to a visitor and a visitor's write is never accepted, whatever the page does. The only things visible in the page's source are the project address and a public key that is safe to expose by design. The powerful admin key never goes near the frontend.
 
 The look didn't change: the same palette (`#020101` and rust `#b7410e`) and the same fonts (Syne, DM Mono, DM Sans). The product is the same. The foundation is what moved.
 
 The full reasoning, data model and an honest list of trade-offs are in [Architecture and Security](https://github.com/YugBangoriya/URL-Manager/wiki/2.-Architecture-and-Security).
+
+## The third pass: a new layout
+
+Once the app was in daily use I wanted to rework the layout and the information hierarchy: how sheets, folders and links are laid out and found. On a phone the old table even had to hide the description column. So I redesigned the layout and **nothing else**. The rule for the whole phase: the colours, fonts, data model, login and database rules stay exactly as they are, so any risk sits in how the page is drawn and never in how my data is stored.
+
+What changed:
+
+- **A left sidebar** lists the sheets and the folders of the open sheet. Export, Import, the theme switch and log out live at the bottom of it.
+- **Each sheet is one page.** A heading with a small controls panel (visibility, last edited, how many folders and links, delete), then every folder in order, with chips that jump to any of them.
+- **Links are cards** with a letter tile, the name, the URL and the description. Editing is still in place.
+- **A phone layout**, with sheets as chips at the top and a rename pencil beside the title.
+- **Small, quick motion**, switched off for anyone who asks their device for reduced motion, plus a short splash screen while the data loads.
+
+How I kept it safe:
+
+1. I compared ten prototypes against three pass/fail tests: every field editable in place on the main screen, every folder of a sheet visible together, and no new feature or data. I picked Focused Link Cards and adapted it so it passed all three.
+2. I tested through a **second login in the same project**. The database's own rules kept that login away from my real rows, so I never had to use my own account while building.
+3. I built it in four stages on a Git branch, tested each stage before the next, and checked after every one that the colour definitions were identical to the live app.
+4. I tested the exact build on a preview before merging, which found one real bug (double-click rename on the open sheet) that I fixed before it went live.
+
+The story of that phase is in [The Build Chronicle](https://github.com/YugBangoriya/URL-Manager/wiki/1.-The-Build-Chronicle).
 
 ## How it was built
 
@@ -133,7 +155,7 @@ The complete walkthrough, including a table of everything that went wrong for me
 ## Things worth knowing
 
 - **Free Supabase projects pause after about a week of low activity.** If the live demo ever shows an error, that's the likely reason. One click in the Supabase dashboard brings it back with its data.
-- **The free plan has no automatic backups.** That's why Export exists. It saves everything as a JSON file, and Import can bring it back. Import only ever adds: the file arrives as new private sheets at the end of your tabs, and nothing already in your library is replaced or deleted.
+- **The free plan has no automatic backups.** That's why Export exists. It saves everything as a JSON file, and Import can bring it back. Import only ever adds: the file arrives as new private sheets at the end of your sheet list, and nothing already in your library is replaced or deleted.
 - **Public means public.** Anything in a public sheet can be read by anyone with the link. Private sheets stay private.
 - **It is single-owner by design.** If you run your own copy, you are its only user.
 
