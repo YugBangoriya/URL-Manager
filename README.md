@@ -19,10 +19,37 @@
 ---
 
 <div align="center">
-  
+
 ## Preview
 
-<img width="1080" alt="URL Manager Preview" src="https://github.com/user-attachments/assets/6ba2eaff-a586-437a-9d9b-8dc31275e779" />
+<table>
+<tr>
+<td align="center">
+
+<img width="420" height="199" alt="URL Manager, visitor view, desktop, dark theme" src="https://github.com/user-attachments/assets/57886bae-3ff6-447f-b1fd-3ff7ed716101" />
+
+</td>
+<td align="center">
+
+<img width="420" height="199" alt="URL Manager, visitor view, desktop, light theme" src="https://github.com/user-attachments/assets/048813dd-b086-476a-b751-18f8c6bdd565" />
+
+</td>
+</tr>
+<tr>
+<td align="center">
+  
+<img width="420" height="199" alt="URL Manager, owner view, desktop, light theme" src="https://github.com/user-attachments/assets/d96f693f-d17e-40a1-a3e6-965249e3e1fb" />
+
+</td>
+<td align="center">
+
+<img width="210" height="358" alt="URL Manager, visitor view, phone, dark theme" src="https://github.com/user-attachments/assets/5f3af63f-ad6f-42d7-a3aa-5cbd92ea42f3" />
+
+</td>
+</tr>
+</table>
+
+<sub>Top: the visitor view in dark and light. Bottom: the owner view in light, and the phone layout. Click any image to enlarge it.</sub>
 
 </div>
 
