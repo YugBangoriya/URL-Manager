@@ -11,6 +11,7 @@
 
 import { supabase } from './supabase.js'
 import { signInWithPassword, signInWithMagicLink, signOut, getSession, onAuthChange } from './auth.js'
+import { moveLink } from './db.js'
 import {
   loadAllData,
   createSheet, renameSheet, deleteSheet, updateSheetOrder, touchSheet, setSheetPublic,
@@ -44,6 +45,12 @@ let folderDragId = null
 let folderDragSheetId = null
 let linkDragId = null
 let linkDragFolderId = null
+
+// The "Unsorted links" box is a folder with this reserved name (no database change)
+const UNSORTED = '__unsorted__'
+const UNSORTED_LABEL = 'Unsorted links'
+const isUnsorted = fo => fo.name === UNSORTED
+const realFolders = sheet => sheet.folders.filter(f => !isUnsorted(f))
 let currentFolderId = null    // Phase 8: folder currently in view (chip + sidebar highlight)
 let _folderObserver = null     // Phase 8: watches which folder section is in view
 let _firstPaint = true         // Phase 8: entrance animation only on first paint and sheet switches
@@ -650,7 +657,7 @@ async function doDeleteSheet(id) {
   const idx = state.sheets.findIndex(s => s.id === id)
   if (idx < 0) return
   const sh = state.sheets[idx]
-  const msg = sh.folders.length
+  const msg = sh.folders.some(f => !isUnsorted(f) || f.links.length)
     ? `"${esc(sh.name)}" contains folders and links. Delete everything?`
     : `Delete the sheet "${esc(sh.name)}"?`
   showConfirm('Delete Sheet', msg, async () => {
@@ -893,8 +900,11 @@ function startCellEdit(cell, sheetId, folderId, linkId, field) {
 
 function copyToClipboard(text, btn) {
   const showDone = () => {
-    btn.classList.add('copy-done'); btn.innerHTML = SVG_CHECK
-    setTimeout(() => { btn.classList.remove('copy-done'); btn.innerHTML = SVG_COPY }, 1500)
+    if (btn.classList.contains('copy-done')) return
+    const before = btn.innerHTML
+    btn.classList.add('copy-done')
+    btn.innerHTML = SVG_CHECK + (btn.classList.contains('lk-item') ? '<span>Copied</span>' : '')
+    setTimeout(() => { btn.classList.remove('copy-done'); btn.innerHTML = before }, 1500)
   }
   const fallback = () => {
     const ta = Object.assign(document.createElement('textarea'), {
@@ -1001,7 +1011,7 @@ function onLinkDragStart(e, folderId, linkId) {
   e.stopPropagation()
 }
 function onLinkDragOver(e, row, folderId) {
-  if (!linkDragId || linkDragId === row.dataset.lid || linkDragFolderId !== folderId) return
+  if (!linkDragId || linkDragId === row.dataset.lid) return
   e.preventDefault(); e.dataTransfer.dropEffect = 'move'
   document.querySelectorAll('.link-row').forEach(r => r.classList.remove('link-drag-over'))
   row.classList.add('link-drag-over')
@@ -1009,13 +1019,18 @@ function onLinkDragOver(e, row, folderId) {
 function onLinkDrop(e, sheetId, folderId, targetLinkId) {
   e.preventDefault()
   document.querySelectorAll('.link-row').forEach(r => r.classList.remove('link-drag-over'))
-  if (!linkDragId || linkDragId === targetLinkId || linkDragFolderId !== folderId) return
+  if (!linkDragId || linkDragId === targetLinkId) return
+  if (linkDragFolderId !== folderId) {
+    const id = linkDragId; linkDragId = null
+    doMoveLink(id, sheetId, folderId, targetLinkId)
+    return
+  }
   const sh = state.sheets.find(s => s.id === sheetId)
   const fo = sh?.folders.find(f => f.id === folderId)
   if (!fo) return
   const sorted = [...fo.links].sort((a, b) => a.order - b.order)
   const si = sorted.findIndex(l => l.id === linkDragId)
-  const ti = sorted.findIndex(l => l.id === targetLinkId)
+  const ti = targetLinkId ? sorted.findIndex(l => l.id === targetLinkId) : sorted.length - 1
   if (si < 0 || ti < 0) return
   const [moved] = sorted.splice(si, 1)
   sorted.splice(ti, 0, moved)
@@ -1047,6 +1062,12 @@ function syncOpenBtn(a, url) {
   a.classList.toggle('lac-disabled', !ok)
   if (ok) { a.href = url; a.title = 'Open link' }
   else { a.removeAttribute('href'); a.title = url ? "Can't open this kind of link" : 'No URL to open' }
+}
+
+function closeLinkMenus() {
+  document.querySelectorAll('.lk-menu.open').forEach(m => m.classList.remove('open'))
+  document.querySelectorAll('.menu-open').forEach(el => el.classList.remove('menu-open'))
+  document.querySelectorAll('.lac-more').forEach(b => b.setAttribute('aria-expanded', 'false'))
 }
 
 function buildLinkCard(sheetId, folderId, lk) {
@@ -1094,26 +1115,59 @@ function buildLinkCard(sheetId, folderId, lk) {
   syncOpenBtn(openBtn, lk.url)
   openBtn.addEventListener('click', e => e.stopPropagation())
 
-  actions.append(copyBtn, openBtn)
+  actions.append(openBtn)
+  if (isViewer) actions.append(copyBtn)
 
   if (!isViewer) {
-    const delBtn = document.createElement('button')
-    delBtn.className = 'lac lac-del'; delBtn.title = 'Delete link'; delBtn.innerHTML = SVG_TRASH
-    delBtn.addEventListener('click', e => { e.stopPropagation(); doDeleteLink(sheetId, folderId, lk.id) })
+    // "More" menu: Copy and Delete
+    const menu = document.createElement('div')
+    menu.className = 'lk-menu'
+    menu.addEventListener('click', e => e.stopPropagation())
 
+    copyBtn.className = 'lk-item lac-copy' + (lk.url ? '' : ' lac-disabled')
+    copyBtn.innerHTML = SVG_COPY + '<span>Copy link</span>'
+
+    const delBtn = document.createElement('button')
+    delBtn.className = 'lk-item lk-danger'
+    delBtn.innerHTML = SVG_TRASH + '<span>Delete</span>'
+    delBtn.addEventListener('click', () => { closeLinkMenus(); doDeleteLink(sheetId, folderId, lk.id) })
+    const moveBtn = document.createElement('button')
+    moveBtn.className = 'lk-item'
+    moveBtn.innerHTML = '<span>→</span><span>Move to other Sheet</span>'
+    moveBtn.addEventListener('click', () => { closeLinkMenus(); openMoveDialog(lk.id) })
+    menu.append(copyBtn, moveBtn, delBtn)
+    card.appendChild(menu)
+
+    const moreBtn = document.createElement('button')
+    moreBtn.className = 'lac lac-more'; moreBtn.title = 'More options'; moreBtn.textContent = '⋯'
+    moreBtn.setAttribute('aria-expanded', 'false')
+    moreBtn.addEventListener('click', e => {
+      e.stopPropagation()
+      const open = !menu.classList.contains('open')
+      closeLinkMenus()
+      if (!open) return
+      menu.classList.add('open')
+      moreBtn.setAttribute('aria-expanded', 'true')
+      card.classList.add('menu-open')
+      card.closest('.folder-card')?.classList.add('menu-open')
+    })
     const dh = document.createElement('span')
     dh.className = 'lac lac-drag'; dh.innerHTML = SVG_DOTS; dh.title = 'Drag to reorder'
-    dh.addEventListener('mousedown', () => { card.draggable = true })
-    dh.addEventListener('mouseup', () => { card.draggable = false })
+    // Pick up by the Drag button or any part that is not text or a button
+    card.addEventListener('mousedown', e => {
+      card.draggable = !card.querySelector('input, textarea') &&
+        !e.target.closest('.lc-inner, .lac:not(.lac-drag), .lk-menu')
+    })
+    card.addEventListener('mouseup', () => { card.draggable = false })
 
-    actions.append(delBtn, dh)
+    actions.append(moreBtn, dh)
 
     // Click any of the three fields to edit it in place
     ;[nmCell, urlCell, descCell].forEach(cell => {
       cell.addEventListener('click', () => startCellEdit(cell, sheetId, folderId, lk.id, cell.dataset.field))
     })
 
-    card.addEventListener('dragstart', e => onLinkDragStart(e, folderId, lk.id))
+    card.addEventListener('dragstart', e => { if (card.draggable) onLinkDragStart(e, folderId, lk.id) })
     card.addEventListener('dragover', e => onLinkDragOver(e, card, folderId))
     card.addEventListener('drop', e => onLinkDrop(e, sheetId, folderId, lk.id))
     card.addEventListener('dragend', onLinkDragEnd)
@@ -1139,7 +1193,7 @@ function performSearch(query) {
         const hit = (link.name?.toLowerCase().includes(q)) ||
           (link.url?.toLowerCase().includes(q)) ||
           (link.description?.toLowerCase().includes(q))
-        if (hit) results.push({ sheetId: sheet.id, sheetName: sheet.name, folderId: folder.id, folderName: folder.name, linkId: link.id, linkName: link.name, linkUrl: link.url })
+        if (hit) results.push({ sheetId: sheet.id, sheetName: sheet.name, folderId: folder.id, folderName: isUnsorted(folder) ? UNSORTED_LABEL : folder.name, linkId: link.id, linkName: link.name, linkUrl: link.url })
       })
     })
   })
@@ -1211,7 +1265,7 @@ function navigateToResult(result) {
 
 function sheetCounts(sheet) {
   const links = sheet.folders.reduce((n, fo) => n + fo.links.length, 0)
-  return `${plural(sheet.folders.length, 'folder')} · ${plural(links, 'link')}`
+  return `${plural(realFolders(sheet).length, 'folder')} · ${plural(links, 'link')}`
 }
 
 // Refreshes the heading and control panel from state. renderTabs() calls this, and most
@@ -1382,7 +1436,7 @@ function jumpToFolder(folderId) {
 function buildChipRow(sheet) {
   const row = document.createElement('div')
   row.className = 'chip-row'
-  ;[...sheet.folders].sort((a, b) => a.order - b.order).forEach(fo => {
+  ;realFolders(sheet).sort((a, b) => a.order - b.order).forEach(fo => {
     const chip = document.createElement('button')
     chip.className = 'chip'; chip.dataset.fid = fo.id; chip.textContent = fo.name
     chip.addEventListener('click', () => jumpToFolder(fo.id))
@@ -1391,11 +1445,114 @@ function buildChipRow(sheet) {
   return row
 }
 
+function linkDropZone(el, sheetId, folderId) {
+  el.addEventListener('dragover', e => {
+    if (!linkDragId) return
+    e.preventDefault()
+    document.querySelectorAll('.link-drag-over').forEach(r => r.classList.remove('link-drag-over'))
+    el.classList.add('link-drop-zone')
+  })
+  el.addEventListener('dragleave', () => el.classList.remove('link-drop-zone'))
+  el.addEventListener('drop', e => {
+    el.classList.remove('link-drop-zone')
+    if (linkDragId) onLinkDrop(e, sheetId, folderId, null)
+  })
+}
+
+async function doMoveLink(linkId, toSheetId, toFolderId, beforeId = null) {
+  if (isViewer) return
+  let srcSh, srcFo, lk
+  state.sheets.forEach(s => s.folders.forEach(f => {
+    const hit = f.links.find(l => l.id === linkId)
+    if (hit) { srcSh = s; srcFo = f; lk = hit }
+  }))
+  const sh = state.sheets.find(s => s.id === toSheetId)
+  const fo = sh?.folders.find(f => f.id === toFolderId)
+  if (!lk || !fo || fo === srcFo) return
+
+  const run = async () => {
+    const byOrder = (a, b) => a.order - b.order
+    const oldSrc = srcFo.links, oldDst = fo.links
+    const src = oldSrc.filter(l => l !== lk).sort(byOrder)
+    const dst = [...oldDst].sort(byOrder)
+    const at = dst.findIndex(l => l.id === beforeId)
+    dst.splice(at < 0 ? dst.length : at, 0, lk)
+    const was = new Map([...src, ...dst].map(l => [l.id, l.order]))
+    srcFo.links = src; fo.links = dst; lk.folder_id = fo.id
+    src.forEach((l, i) => { l.order = i }); dst.forEach((l, i) => { l.order = i })
+    renderMain(); renderTabs()
+
+    const { error } = await moveLink(lk.id, fo.id, lk.order)
+    if (error) {
+      srcFo.links = oldSrc; fo.links = oldDst; lk.folder_id = srcFo.id
+      ;[...oldSrc, ...oldDst].forEach(l => { l.order = was.get(l.id) ?? l.order })
+      renderMain(); renderTabs()
+      showConfirm('Move failed', 'The link was put back. Check your connection and try again.', () => {}, { okLabel: 'OK' })
+      return
+    }
+    ;[...src, ...dst].forEach(l => { if (l !== lk && was.get(l.id) !== l.order) updateLinkOrder(l.id, l.order) })
+    srcSh.last_edit_date = sh.last_edit_date = isoToday()
+    touchSheet(srcSh.id)
+    if (sh !== srcSh) touchSheet(sh.id)
+    renderTabs()
+  }
+
+  if (sh.is_public && !srcSh.is_public) {
+    showConfirm('Move into a public sheet?', 'Visitors will be able to see this link.', run, { okLabel: 'Move' })
+  } else run()
+}
+
+// A card moved to another sheet waits in that sheet's "Unsorted links" box
+async function moveToSheet(linkId, sheetId) {
+  if (isViewer) return
+  const sh = state.sheets.find(s => s.id === sheetId)
+  if (!sh) return
+  let box = sh.folders.find(isUnsorted)
+  if (!box) {
+    const order = sh.folders.reduce((m, f) => Math.max(m, f.order), -1) + 1
+    const { data, error } = await createFolder(sh.id, UNSORTED, order)
+    if (error || !data) {
+      showConfirm('Move failed', 'The link was not moved. Check your connection and try again.', () => {}, { okLabel: 'OK' })
+      return
+    }
+    data.links = []
+    sh.folders.push(data)
+    box = data
+  }
+  doMoveLink(linkId, sh.id, box.id)
+}
+
+function openMoveDialog(linkId) {
+  const el = document.createElement('div')
+  el.className = 'dlg-overlay'; el.tabIndex = -1
+  el.innerHTML = `<div class="dlg-box" role="dialog" aria-modal="true">
+    <div class="dlg-title">Move to other Sheet</div><div class="move-list"></div>
+    <div class="dlg-actions"><button class="btn btn-ghost">Cancel</button></div></div>`
+  const list = el.querySelector('.move-list')
+  const others = state.sheets
+    .filter(sh => !sh.folders.some(f => f.links.some(l => l.id === linkId)))
+    .sort((a, b) => a.order - b.order)
+  others.forEach(sh => {
+    const b = document.createElement('button')
+    b.className = 'lk-item'
+    b.textContent = sh.name + (sh.is_public ? ' (public)' : '')
+    b.addEventListener('click', () => { el.remove(); moveToSheet(linkId, sh.id) })
+    list.appendChild(b)
+  })
+  if (!others.length) list.textContent = 'You have no other sheet yet.'
+  el.querySelector('.btn').onclick = () => el.remove()
+  el.addEventListener('click', e => { if (e.target === el) el.remove() })
+  el.addEventListener('keydown', e => { if (e.key === 'Escape') el.remove() })
+  document.body.appendChild(el)
+  el.focus()
+}
+
 function buildFolderSection(sheet, fo) {
   const links = [...fo.links].sort((a, b) => a.order - b.order)
 
   const card = document.createElement('section')
-  card.className = 'folder-card' + (fo.collapsed ? ' collapsed' : '')
+  const uns = isUnsorted(fo)
+  card.className = 'folder-card' + (uns ? ' unsorted' : fo.collapsed ? ' collapsed' : '')
   card.dataset.fid = fo.id
 
   const hdr = document.createElement('div')
@@ -1405,7 +1562,7 @@ function buildFolderSection(sheet, fo) {
   chevron.className = 'folder-chevron'; chevron.innerHTML = SVG_CHEVRON
 
   const nmEl = document.createElement('span')
-  nmEl.className = 'folder-name'; nmEl.textContent = fo.name
+  nmEl.className = 'folder-name'; nmEl.textContent = uns ? UNSORTED_LABEL : fo.name
 
   const badge = document.createElement('span')
   badge.className = 'folder-badge'; badge.textContent = plural(links.length, 'link').toUpperCase()
@@ -1415,16 +1572,17 @@ function buildFolderSection(sheet, fo) {
 
   hdr.append(chevron, nmEl, badge, rule)
 
-  if (!isViewer) {
+  if (!isViewer && !uns) {
     const delBtn = document.createElement('button')
     delBtn.className = 'folder-del'; delBtn.title = 'Delete folder'; delBtn.innerHTML = SVG_TRASH
     delBtn.addEventListener('click', e => { e.stopPropagation(); doDeleteFolder(sheet.id, fo.id) })
     hdr.appendChild(delBtn)
+    linkDropZone(hdr, sheet.id, fo.id)
     nmEl.addEventListener('dblclick', e => { e.stopPropagation(); startFolderRename(card, sheet.id, fo.id, nmEl) })
   }
 
   hdr.addEventListener('click', e => {
-    if (e.target.closest('.folder-del') || e.target.closest('.folder-rename-inp')) return
+    if (uns || e.target.closest('.folder-del') || e.target.closest('.folder-rename-inp')) return
     doToggleFolder(sheet.id, fo.id)
   })
 
@@ -1439,11 +1597,12 @@ function buildFolderSection(sheet, fo) {
       c.style.setProperty('--i', Math.min(i, 8))
       grid.appendChild(c)
     })
-    if (!isViewer) {
+    if (!isViewer && !uns) {
       const add = document.createElement('button')
       add.className = 'add-card'; add.textContent = '+ Add link'
       add.addEventListener('click', () => addLink(sheet.id, fo.id))
       grid.appendChild(add)
+      linkDropZone(add, sheet.id, fo.id)
     }
     body.appendChild(grid)
   } else {
@@ -1479,7 +1638,8 @@ function renderMain() {
   area.appendChild(buildSheetChips())
   area.appendChild(buildSheetHead(sheet))
 
-  if (!sheet.folders.length) {
+  const boxes = sheet.folders.filter(f => isUnsorted(f) && f.links.length)
+  if (!boxes.length && !realFolders(sheet).length) {
     const adminHint = isViewer ? '' : ' click <strong>+ Add Folder</strong> to get started'
     const empty = document.createElement('div')
     empty.className = 'empty-state in-sheet'
@@ -1500,7 +1660,7 @@ function renderMain() {
 
   const list = document.createElement('div')
   list.id = 'folder-list'
-  ;[...sheet.folders].sort((a, b) => a.order - b.order).forEach(fo => list.appendChild(buildFolderSection(sheet, fo)))
+  ;[...boxes, ...realFolders(sheet).sort((a, b) => a.order - b.order)].forEach(fo => list.appendChild(buildFolderSection(sheet, fo)))
   area.appendChild(list)
   syncSheetChrome()
   watchCurrentFolder()
@@ -1634,7 +1794,7 @@ function renderTabs() {
     foldersLabel.className = 'sb-label'; foldersLabel.textContent = 'FOLDERS'
     bar.appendChild(foldersLabel)
 
-    const folders = [...sh.folders].sort((a, b) => a.order - b.order)
+    const folders = realFolders(sh).sort((a, b) => a.order - b.order)
     if (!folders.length) {
       const none = document.createElement('div')
       none.className = 'sb-empty'; none.textContent = 'No folders yet'
@@ -1663,6 +1823,7 @@ function renderTabs() {
       count.className = 'sb-folder-count'; count.textContent = fo.links.length
 
       row.append(ico, name, count)
+      if (!isViewer) row.addEventListener('dblclick', () => startSidebarFolderRename(row, sh, fo, name))
       bar.appendChild(row)
     })
   }
@@ -1670,6 +1831,32 @@ function renderTabs() {
   bar.appendChild(buildSidebarTools())
   syncThemeSwitches()
   syncSheetChrome()
+}
+
+// Double-click a folder in the sidebar to rename it. Empty or unchanged names are not saved.
+function startSidebarFolderRename(row, sheet, fo, nameEl) {
+  if (row.querySelector('input')) return
+  const inp = Object.assign(document.createElement('input'), {
+    type: 'text', className: 'tab-rename-input', value: fo.name
+  })
+  row.draggable = false
+  nameEl.replaceWith(inp); inp.focus(); inp.select()
+  inp.addEventListener('click', e => e.stopPropagation())
+  inp.addEventListener('dblclick', e => e.stopPropagation())
+  let done = false
+  const finish = async save => {
+    if (done) return; done = true
+    const v = inp.value.trim()
+    if (save && v && v !== fo.name) await doRenameFolder(sheet.id, fo.id, v)
+    renderTabs()
+    const heading = document.querySelector(`.folder-card[data-fid="${fo.id}"] .folder-name`)
+    if (heading) heading.textContent = fo.name
+  }
+  inp.addEventListener('blur', () => finish(true))
+  inp.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); finish(true) }
+    if (e.key === 'Escape') { e.preventDefault(); finish(false) }
+  })
 }
 
 function startRename(tab, sheet, nm) {
@@ -1784,6 +1971,19 @@ async function init() {
   document.addEventListener('click', e => {
     if (!document.getElementById('search-wrap')?.contains(e.target)) collapseDropdown()
   })
+
+  // Scroll the page while a card is dragged near the top or bottom
+  document.addEventListener('dragover', e => {
+    if (!linkDragId) return
+    const main = document.getElementById('main-area')
+    const r = main.getBoundingClientRect()
+    if (e.clientY < r.top + 60) main.scrollBy(0, -14)
+    else if (e.clientY > r.bottom - 120) main.scrollBy(0, 14)
+  })
+
+  // Close any open "More" menu on an outside click or Escape
+  document.addEventListener('click', closeLinkMenus)
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeLinkMenus() })
 
   // 8. React to auth state changes (login / logout)
   onAuthChange(async (event, session) => {
