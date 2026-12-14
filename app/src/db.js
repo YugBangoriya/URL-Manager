@@ -178,6 +178,13 @@ export async function deleteLink(id, sheetId) {
   return { error }
 }
 
+// Move a link to another folder. Only its folder and position change.
+export async function moveLink(id, folderId, order) {
+  const { data, error } = await supabase
+    .from('links').update({ folder_id: folderId, order }).eq('id', id).select('id')
+  return { error: error || (data?.length ? null : new Error('Nothing was moved')) }
+}
+
 export async function updateLinkOrder(id, order) {
   const { error } = await supabase
     .from('links').update({ order }).eq('id', id)

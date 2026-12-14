@@ -1831,3 +1831,41 @@ body,
   min-width: 0;
 }
 
+/* Phase 9 · dragging and moving cards */
+.lac.lac-drag {
+  opacity: 1;
+  width: 30px;
+  height: 30px;
+}
+
+.link-drop-zone {
+  box-shadow: inset 0 0 0 2px var(--rust2);
+}
+
+.move-list {
+  max-height: 320px;
+  overflow-y: auto;
+  margin-bottom: 16px;
+}
+
+.lk-item:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* Phase 9 · "Unsorted links" box, shown only while it holds cards */
+.folder-card.unsorted {
+  border: 1px dashed var(--rust);
+  border-radius: 8px;
+  padding: 0 12px 12px;
+  margin-bottom: 20px;
+}
+
+.folder-card.unsorted .folder-header {
+  cursor: default;
+}
+
+.folder-card.unsorted .folder-chevron {
+  display: none;
+}
+
