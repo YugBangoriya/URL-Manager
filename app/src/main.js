@@ -893,8 +893,11 @@ function startCellEdit(cell, sheetId, folderId, linkId, field) {
 
 function copyToClipboard(text, btn) {
   const showDone = () => {
-    btn.classList.add('copy-done'); btn.innerHTML = SVG_CHECK
-    setTimeout(() => { btn.classList.remove('copy-done'); btn.innerHTML = SVG_COPY }, 1500)
+    if (btn.classList.contains('copy-done')) return
+    const before = btn.innerHTML
+    btn.classList.add('copy-done')
+    btn.innerHTML = SVG_CHECK + (btn.classList.contains('lk-item') ? '<span>Copied</span>' : '')
+    setTimeout(() => { btn.classList.remove('copy-done'); btn.innerHTML = before }, 1500)
   }
   const fallback = () => {
     const ta = Object.assign(document.createElement('textarea'), {
@@ -1049,6 +1052,12 @@ function syncOpenBtn(a, url) {
   else { a.removeAttribute('href'); a.title = url ? "Can't open this kind of link" : 'No URL to open' }
 }
 
+function closeLinkMenus() {
+  document.querySelectorAll('.lk-menu.open').forEach(m => m.classList.remove('open'))
+  document.querySelectorAll('.menu-open').forEach(el => el.classList.remove('menu-open'))
+  document.querySelectorAll('.lac-more').forEach(b => b.setAttribute('aria-expanded', 'false'))
+}
+
 function buildLinkCard(sheetId, folderId, lk) {
   const card = document.createElement('div')
   card.className = 'link-card link-row'   // .link-row is kept: handlers and search find cards by it
@@ -1094,19 +1103,44 @@ function buildLinkCard(sheetId, folderId, lk) {
   syncOpenBtn(openBtn, lk.url)
   openBtn.addEventListener('click', e => e.stopPropagation())
 
-  actions.append(copyBtn, openBtn)
+  actions.append(openBtn)
+  if (isViewer) actions.append(copyBtn)
 
   if (!isViewer) {
-    const delBtn = document.createElement('button')
-    delBtn.className = 'lac lac-del'; delBtn.title = 'Delete link'; delBtn.innerHTML = SVG_TRASH
-    delBtn.addEventListener('click', e => { e.stopPropagation(); doDeleteLink(sheetId, folderId, lk.id) })
+    // "More" menu: Copy and Delete
+    const menu = document.createElement('div')
+    menu.className = 'lk-menu'
+    menu.addEventListener('click', e => e.stopPropagation())
 
+    copyBtn.className = 'lk-item lac-copy' + (lk.url ? '' : ' lac-disabled')
+    copyBtn.innerHTML = SVG_COPY + '<span>Copy link</span>'
+
+    const delBtn = document.createElement('button')
+    delBtn.className = 'lk-item lk-danger'
+    delBtn.innerHTML = SVG_TRASH + '<span>Delete</span>'
+    delBtn.addEventListener('click', () => { closeLinkMenus(); doDeleteLink(sheetId, folderId, lk.id) })
+    menu.append(copyBtn, delBtn)
+    card.appendChild(menu)
+
+    const moreBtn = document.createElement('button')
+    moreBtn.className = 'lac lac-more'; moreBtn.title = 'More options'; moreBtn.textContent = '⋯'
+    moreBtn.setAttribute('aria-expanded', 'false')
+    moreBtn.addEventListener('click', e => {
+      e.stopPropagation()
+      const open = !menu.classList.contains('open')
+      closeLinkMenus()
+      if (!open) return
+      menu.classList.add('open')
+      moreBtn.setAttribute('aria-expanded', 'true')
+      card.classList.add('menu-open')
+      card.closest('.folder-card')?.classList.add('menu-open')
+    })
     const dh = document.createElement('span')
     dh.className = 'lac lac-drag'; dh.innerHTML = SVG_DOTS; dh.title = 'Drag to reorder'
     dh.addEventListener('mousedown', () => { card.draggable = true })
     dh.addEventListener('mouseup', () => { card.draggable = false })
 
-    actions.append(delBtn, dh)
+    actions.append(moreBtn, dh)
 
     // Click any of the three fields to edit it in place
     ;[nmCell, urlCell, descCell].forEach(cell => {
@@ -1663,6 +1697,7 @@ function renderTabs() {
       count.className = 'sb-folder-count'; count.textContent = fo.links.length
 
       row.append(ico, name, count)
+      if (!isViewer) row.addEventListener('dblclick', () => startSidebarFolderRename(row, sh, fo, name))
       bar.appendChild(row)
     })
   }
@@ -1670,6 +1705,32 @@ function renderTabs() {
   bar.appendChild(buildSidebarTools())
   syncThemeSwitches()
   syncSheetChrome()
+}
+
+// Double-click a folder in the sidebar to rename it. Empty or unchanged names are not saved.
+function startSidebarFolderRename(row, sheet, fo, nameEl) {
+  if (row.querySelector('input')) return
+  const inp = Object.assign(document.createElement('input'), {
+    type: 'text', className: 'tab-rename-input', value: fo.name
+  })
+  row.draggable = false
+  nameEl.replaceWith(inp); inp.focus(); inp.select()
+  inp.addEventListener('click', e => e.stopPropagation())
+  inp.addEventListener('dblclick', e => e.stopPropagation())
+  let done = false
+  const finish = async save => {
+    if (done) return; done = true
+    const v = inp.value.trim()
+    if (save && v && v !== fo.name) await doRenameFolder(sheet.id, fo.id, v)
+    renderTabs()
+    const heading = document.querySelector(`.folder-card[data-fid="${fo.id}"] .folder-name`)
+    if (heading) heading.textContent = fo.name
+  }
+  inp.addEventListener('blur', () => finish(true))
+  inp.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); finish(true) }
+    if (e.key === 'Escape') { e.preventDefault(); finish(false) }
+  })
 }
 
 function startRename(tab, sheet, nm) {
@@ -1784,6 +1845,10 @@ async function init() {
   document.addEventListener('click', e => {
     if (!document.getElementById('search-wrap')?.contains(e.target)) collapseDropdown()
   })
+
+  // Close any open "More" menu on an outside click or Escape
+  document.addEventListener('click', closeLinkMenus)
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeLinkMenus() })
 
   // 8. React to auth state changes (login / logout)
   onAuthChange(async (event, session) => {

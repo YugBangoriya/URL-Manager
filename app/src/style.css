@@ -1741,3 +1741,93 @@ body,
     width: 100%;
   }
 }
+
+/* ══════════════════════════════════════════════════════════════════
+   PHASE 9 · Card buttons and "More" menu
+══════════════════════════════════════════════════════════════════ */
+.link-card {
+  position: relative;
+}
+
+.lac.lac-open {
+  width: 40px;
+  height: 34px;
+  border: 1px solid var(--b2);
+  color: var(--dim);
+}
+
+.lac-open svg {
+  width: 18px;
+  height: 18px;
+}
+
+.lac-more {
+  font-size: 18px;
+}
+
+.link-card.menu-open {
+  z-index: 5;
+}
+
+.link-card.menu-open .lac {
+  opacity: 1;
+}
+
+.folder-card.menu-open,
+.folder-card.menu-open .folder-body {
+  overflow: visible;
+}
+
+.lk-menu {
+  display: none;
+  position: absolute;
+  top: 46px;
+  right: 8px;
+  min-width: 160px;
+  padding: 4px;
+  background: var(--card);
+  border: 1px solid var(--b2);
+  border-radius: 8px;
+  z-index: 20;
+}
+
+.lk-menu.open {
+  display: block;
+}
+
+.lk-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 10px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--white);
+  font: 13px 'DM Sans', sans-serif;
+  cursor: pointer;
+}
+
+.lk-item:hover {
+  background: var(--b2);
+}
+
+.lk-item.lk-danger:hover {
+  color: var(--rust2);
+}
+
+.lk-item.copy-done {
+  color: var(--green);
+}
+
+.lk-item.lac-disabled {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+.sb-folder .tab-rename-input {
+  flex: 1;
+  min-width: 0;
+}
+
