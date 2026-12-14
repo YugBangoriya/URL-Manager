@@ -12,6 +12,7 @@
 import { supabase } from './supabase.js'
 import { signInWithPassword, signInWithMagicLink, signOut, getSession, onAuthChange } from './auth.js'
 import { moveLink } from './db.js'
+import { initNotes, notepad, noteText, hasNotes, notesReady, hasDrafts, flushNotes } from './notes.js'
 import {
   loadAllData,
   createSheet, renameSheet, deleteSheet, updateSheetOrder, touchSheet, setSheetPublic,
@@ -104,6 +105,7 @@ function setActiveSheet(id) {
 // ══════════════════════════════════════════════════════════════════════
 
 async function loadData() {
+  await initNotes(isViewer, showConfirm)
   const { data, error } = await loadAllData(!isViewer)
   if (error) {
     console.error('[urlmgr] loadData error', error)
@@ -344,7 +346,7 @@ function initTopActions() {
     outBtn.title = 'Logout'
     outBtn.innerHTML = SVG_LOGOUT
     outBtn.addEventListener('click', async () => {
-      await signOut()
+      await logout()
       // onAuthChange handles the rest
     })
 
@@ -413,10 +415,21 @@ function toggleTheme() {
 // EXPORT  (admin only — works from in-memory state)
 // ══════════════════════════════════════════════════════════════════════
 
+// Save any unsaved notes before logging out
+async function logout() {
+  await flushNotes()
+  if (!hasDrafts()) return signOut()
+  showConfirm('Unsaved notes', 'Some notes are not saved and will be lost if you log out.', () => signOut(), { okLabel: 'Log out' })
+}
+
 function exportData() {
+  if (!notesReady()) showConfirm('Backup without notes', 'Notes could not be loaded, so this backup does not include them.', () => {}, { okLabel: 'OK' })
+  const sheets = state.sheets.map(s => ({
+    ...s, note: noteText(s.id), folders: s.folders.map(f => ({ ...f, note: noteText(f.id) }))
+  }))
   const d = new Date()
   const ds = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-  const payload = JSON.stringify({ exported_at: new Date().toISOString(), sheets: state.sheets }, null, 2)
+  const payload = JSON.stringify({ exported_at: new Date().toISOString(), sheets }, null, 2)
   const blob = new Blob([payload], { type: 'application/json' })
   const url = URL.createObjectURL(blob)
   const a = Object.assign(document.createElement('a'), { href: url, download: `url-manager-${ds}.json`, style: 'display:none' })
@@ -493,9 +506,11 @@ function parseImport(text) {
         }
       })
       folderCount++
-      return { name: fname, collapsed: fo.collapsed === true, links }
+      const note = importText(fo.note, L.description, `A note in "${fname}"`)
+      return { name: fname, note, collapsed: fo.collapsed === true, links }
     })
-    return { name, folders }
+    const note = importText(sh.note, L.description, `The note of "${name}"`)
+    return { name, note, folders }
   })
 
   if (folderCount > L.folders) throw new Error(`This file has more than ${L.folders} folders.`)
@@ -660,7 +675,8 @@ async function doDeleteSheet(id) {
   const msg = sh.folders.some(f => !isUnsorted(f) || f.links.length)
     ? `"${esc(sh.name)}" contains folders and links. Delete everything?`
     : `Delete the sheet "${esc(sh.name)}"?`
-  showConfirm('Delete Sheet', msg, async () => {
+  const warn = hasNotes([sh.id, ...sh.folders.map(f => f.id)]) ? ' Its notes are removed for good.' : ''
+  showConfirm('Delete Sheet', msg + warn, async () => {
     const { error } = await deleteSheet(id)
     if (error) return
     state.sheets.splice(idx, 1)
@@ -731,7 +747,7 @@ async function doDeleteFolder(sheetId, folderId) {
   const msg = fo.links.length
     ? `"${esc(fo.name)}" contains ${fo.links.length} link${fo.links.length !== 1 ? 's' : ''}. Delete everything?`
     : `Delete the folder "${esc(fo.name)}"?`
-  showConfirm('Delete Folder', msg, async () => {
+  showConfirm('Delete Folder', msg + (hasNotes([fo.id]) ? ' Its notepad is removed for good.' : ''), async () => {
     const { error } = await deleteFolder(folderId, sheetId)
     if (error) return
     sh.folders = sh.folders.filter(f => f.id !== folderId)
@@ -1612,6 +1628,8 @@ function buildFolderSection(sheet, fo) {
     body.appendChild(empty)
   }
 
+  if (!uns) body.prepend(notepad('folder', fo.id))
+
   card.append(hdr, body)
   return card
 }
@@ -1637,6 +1655,7 @@ function renderMain() {
   area.classList.toggle('animate-in', _switchingSheet || _firstPaint)
   area.appendChild(buildSheetChips())
   area.appendChild(buildSheetHead(sheet))
+  area.appendChild(notepad('sheet', sheet.id))
 
   const boxes = sheet.folders.filter(f => isUnsorted(f) && f.links.length)
   if (!boxes.length && !realFolders(sheet).length) {
@@ -1702,7 +1721,7 @@ function buildSidebarTools() {
   theme.addEventListener('click', toggleTheme)
   box.appendChild(theme)
 
-  if (!isViewer) tool('Log out', SVG_LOGOUT, 'Logout', async () => { await signOut() })
+  if (!isViewer) tool('Log out', SVG_LOGOUT, 'Logout', async () => { await logout() })
   else tool('Login', SVG_LOGIN, 'Admin Login', showAuthModal)
 
   return box
