@@ -50,6 +50,8 @@ let linkDragFolderId = null
 // The "Unsorted links" box is a folder with this reserved name (no database change)
 const UNSORTED = '__unsorted__'
 const UNSORTED_LABEL = 'Unsorted links'
+// Sidebar: show only the open sheet (remembered on this device)
+let sheetsCollapsed = localStorage.getItem('urlmgr_sheets_collapsed') === '1'
 const isUnsorted = fo => fo.name === UNSORTED
 const realFolders = sheet => sheet.folders.filter(f => !isUnsorted(f))
 let currentFolderId = null    // Phase 8: folder currently in view (chip + sidebar highlight)
@@ -757,6 +759,18 @@ async function doDeleteFolder(sheetId, folderId) {
   })
 }
 
+// Expand all / Collapse all for the open sheet
+function setAllFolders(collapsed) {
+  const sh = activeSheet()
+  if (!sh || isViewer) return
+  realFolders(sh).forEach(fo => {
+    if (fo.collapsed === collapsed) return
+    fo.collapsed = collapsed
+    updateFolderCollapsed(fo.id, collapsed)
+    document.querySelector(`.folder-card[data-fid="${fo.id}"]`)?.classList.toggle('collapsed', collapsed)
+  })
+}
+
 async function doToggleFolder(sheetId, folderId) {
   const sh = state.sheets.find(s => s.id === sheetId)
   const fo = sh?.folders.find(f => f.id === folderId)
@@ -1019,6 +1033,71 @@ function onFolderDragEnd() {
 // DRAG-TO-REORDER: LINKS
 // ══════════════════════════════════════════════════════════════════════
 
+// Phone dragging: press and hold the Drag button, then move the card
+function enableTouchDrag(handle, card, linkId, folderId) {
+  handle.addEventListener('contextmenu', e => e.preventDefault())
+  handle.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse') return
+    const x0 = e.clientX, y0 = e.clientY, pid = e.pointerId
+    let active = false, ghost = null, scrollDir = 0, target = null, scroller = null
+    const holdTimer = setTimeout(() => {
+      active = true
+      navigator.vibrate?.(15)
+      const r = card.getBoundingClientRect()
+      ghost = card.cloneNode(true)
+      ghost.classList.add('touch-ghost')
+      ghost.style.cssText = `left:${r.left}px;top:${r.top}px;width:${r.width}px`
+      document.body.appendChild(ghost)
+      card.classList.add('dragging')
+      scroller = setInterval(() => {
+        if (!scrollDir) return
+        document.getElementById('main-area').scrollBy(0, scrollDir * 10)
+        window.scrollBy(0, scrollDir * 10)
+      }, 16)
+    }, 250)
+    const clearMarks = () => document.querySelectorAll('.link-drag-over, .link-drop-zone')
+      .forEach(el => el.classList.remove('link-drag-over', 'link-drop-zone'))
+    const onMove = ev => {
+      if (!active) { if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > 10) finish(false); return }
+      ev.preventDefault()
+      ghost.style.transform = `translate(${ev.clientX - x0}px, ${ev.clientY - y0}px)`
+      clearMarks(); target = null
+      const el = document.elementFromPoint(ev.clientX, ev.clientY)
+      const zone = el?.closest('[data-drop-folder]')
+      const over = el?.closest('.link-row[data-lid]')
+      if (zone) {
+        zone.classList.add('link-drop-zone')
+        target = { sheet: zone.dataset.dropSheet, folder: zone.dataset.dropFolder, before: null }
+      } else if (over && over.dataset.lid !== linkId) {
+        over.classList.add('link-drag-over')
+        const fid = over.closest('.folder-card').dataset.fid
+        const sh = state.sheets.find(s => s.folders.some(f => f.id === fid))
+        target = { sheet: sh.id, folder: fid, before: over.dataset.lid }
+      }
+      const r = document.getElementById('main-area').getBoundingClientRect()
+      scrollDir = ev.clientY < r.top + 70 ? -1 : ev.clientY > r.bottom - 120 ? 1 : 0
+    }
+    const finish = drop => {
+      clearTimeout(holdTimer); clearInterval(scroller)
+      handle.removeEventListener('pointermove', onMove)
+      handle.removeEventListener('pointerup', onUp)
+      handle.removeEventListener('pointercancel', onCancel)
+      ghost?.remove(); card.classList.remove('dragging'); clearMarks()
+      if (active && drop && target) {
+        linkDragId = linkId; linkDragFolderId = folderId
+        onLinkDrop({ preventDefault() {} }, target.sheet, target.folder, target.before)
+      }
+      linkDragId = null
+    }
+    const onUp = () => finish(true)
+    const onCancel = () => finish(false)
+    handle.setPointerCapture(pid)
+    handle.addEventListener('pointermove', onMove)
+    handle.addEventListener('pointerup', onUp)
+    handle.addEventListener('pointercancel', onCancel)
+  })
+}
+
 function onLinkDragStart(e, folderId, linkId) {
   linkDragId = linkId; linkDragFolderId = folderId
   e.dataTransfer.effectAllowed = 'move'
@@ -1169,6 +1248,7 @@ function buildLinkCard(sheetId, folderId, lk) {
     })
     const dh = document.createElement('span')
     dh.className = 'lac lac-drag'; dh.innerHTML = SVG_DOTS; dh.title = 'Drag to reorder'
+    enableTouchDrag(dh, card, lk.id, folderId)
     // Pick up by the Drag button or any part that is not text or a button
     card.addEventListener('mousedown', e => {
       card.draggable = !card.querySelector('input, textarea') &&
@@ -1462,6 +1542,7 @@ function buildChipRow(sheet) {
 }
 
 function linkDropZone(el, sheetId, folderId) {
+  el.dataset.dropSheet = sheetId; el.dataset.dropFolder = folderId
   el.addEventListener('dragover', e => {
     if (!linkDragId) return
     e.preventDefault()
@@ -1732,10 +1813,22 @@ function renderTabs() {
   bar.innerHTML = ''
 
   const sheetsLabel = document.createElement('div')
-  sheetsLabel.className = 'sb-label'; sheetsLabel.textContent = 'SHEETS'
+  sheetsLabel.className = 'sb-label sb-head'
+  const labelText = document.createElement('span'); labelText.textContent = 'SHEETS'
+  const fold = document.createElement('button')
+  fold.className = 'sb-collapse' + (sheetsCollapsed ? ' collapsed' : '')
+  fold.title = sheetsCollapsed ? 'Show all sheets' : 'Show only the open sheet'
+  fold.innerHTML = SVG_CHEVRON
+  fold.addEventListener('click', () => {
+    sheetsCollapsed = !sheetsCollapsed
+    localStorage.setItem('urlmgr_sheets_collapsed', sheetsCollapsed ? '1' : '0')
+    renderTabs()
+  })
+  sheetsLabel.append(labelText, fold)
   bar.appendChild(sheetsLabel)
 
   orderedSheets().forEach(sheet => {
+    if (sheetsCollapsed && sheet.id !== state.settings.activeSheetId) return
     const tab = document.createElement('div')
     tab.className = 'sheet-tab' + (sheet.id === state.settings.activeSheetId ? ' active' : '')
     tab.dataset.id = sheet.id
@@ -1799,7 +1892,7 @@ function renderTabs() {
     bar.appendChild(tab)
   })
 
-  if (!isViewer) {
+  if (!isViewer && !sheetsCollapsed) {
     const plus = document.createElement('div')
     plus.id = 'tab-add'; plus.title = 'New sheet'; plus.textContent = '+ New sheet'
     plus.addEventListener('click', startCreate)
@@ -1975,6 +2068,15 @@ async function init() {
 
   // 6. Wire Add Folder button
   document.getElementById('btn-add-folder').addEventListener('click', addFolder)
+  const addBar = document.getElementById('folder-add-bar')
+  const barBtn = (label, collapsed) => {
+    const b = document.createElement('button')
+    b.className = 'bar-btn'; b.textContent = label
+    b.addEventListener('click', () => setAllFolders(collapsed))
+    return b
+  }
+  addBar.prepend(barBtn('Expand all', false))
+  addBar.append(barBtn('Collapse all', true))
 
   // 7. Wire search
   const searchInput = document.getElementById('search-input')

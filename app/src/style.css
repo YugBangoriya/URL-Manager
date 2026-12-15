@@ -269,7 +269,7 @@ body,
   display: flex;
   flex-direction: column;
   gap: 3px;
-  padding: 18px 14px;
+  padding: 18px 14px 0;
   overflow-x: hidden;
   overflow-y: auto;
   background: var(--s-frame);
@@ -689,12 +689,13 @@ body,
   bottom: 0;
   left: 248px;
   right: 0;
-  display: flex;
-  justify-content: center;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
   padding: 18px 24px 18px;
-  background: linear-gradient(to top, var(--s-main) 55%, transparent);
+  background: var(--s-main);
+  border-top: 1px solid var(--b1);
   z-index: 90;
-  pointer-events: none;
 }
 
 #btn-add-folder {
@@ -840,7 +841,7 @@ body,
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding-top: 10px;
+  padding: 10px 0 18px;
   background: var(--s-frame);
   border-top: 1px solid var(--b1);
 }
@@ -1907,3 +1908,80 @@ body,
 
 /* Gap between the sheet controls panel and the sheet notepad */
 .note[data-kind="sheet"] { margin-top: 16px; }
+
+/* Phase 9 · dragging cards by touch */
+.lac-drag {
+  touch-action: none;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
+.link-card.touch-ghost {
+  position: fixed;
+  z-index: 1000;
+  margin: 0;
+  pointer-events: none;
+  opacity: 0.9;
+  animation: none;
+  border-color: var(--rust);
+}
+
+/* Phase 9 · names wrap, sheet list arrow, solid Add Folder bar */
+.link-card .link-cell[data-field="name"] .lc-inner {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+}
+
+.sb-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.sb-collapse {
+  display: flex;
+  padding: 2px 4px;
+  background: none;
+  border: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.sb-collapse:hover {
+  color: var(--rust2);
+}
+
+.sb-collapse svg {
+  transition: transform 0.2s ease;
+}
+
+.sb-collapse.collapsed svg {
+  transform: rotate(-90deg);
+}
+
+.bar-btn {
+  padding: 8px 12px;
+  background: var(--card);
+  border: 1px solid var(--b2);
+  border-radius: 8px;
+  color: var(--dim);
+  font: 12px 'DM Sans', sans-serif;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s;
+}
+
+.bar-btn:hover {
+  border-color: var(--rust);
+  color: var(--white);
+}
+
+.bar-btn:first-child {
+  justify-self: start;
+}
+
+.bar-btn:last-child {
+  justify-self: end;
+}
+
