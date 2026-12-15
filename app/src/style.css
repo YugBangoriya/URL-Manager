@@ -1869,3 +1869,41 @@ body,
   display: none;
 }
 
+/* Phase 9 · notepads */
+.note { margin: 0 0 14px; }
+.note [hidden], .note[hidden] { display: none; }
+.note-add, .note-del {
+  background: none; border: none; cursor: pointer;
+  color: var(--muted); font: 12px 'DM Sans', sans-serif;
+}
+.note-add:hover, .note-del:hover { color: var(--rust2); }
+.note-box {
+  background: var(--card); border: 1px solid var(--b2);
+  border-radius: 8px; padding: 10px 12px;
+}
+.note-head {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 12px;
+  color: var(--dim); font: 12px 'DM Sans', sans-serif;
+}
+.note-title {
+  margin-right: auto; background: none; border: none; cursor: pointer;
+  color: var(--white); font: 700 13px 'Syne', sans-serif;
+}
+.note-vis { display: flex; align-items: center; gap: 6px; }
+.note-vis input { accent-color: var(--rust); }
+.note textarea {
+  display: block; width: 100%; min-height: 110px; margin-top: 8px; padding: 10px;
+  resize: vertical; background: var(--bg); color: var(--white);
+  border: 1px solid var(--b1); border-radius: 6px; font: 13px/1.5 'DM Sans', sans-serif;
+}
+.note textarea:focus { outline: none; border-color: var(--rust); }
+.note-conflict {
+  margin-top: 8px; padding: 8px; border: 1px dashed var(--rust);
+  border-radius: 6px; color: var(--white); font: 12px 'DM Sans', sans-serif;
+}
+.note-conflict button { margin: 8px 8px 0 0; }
+.note-status { color: var(--muted); font: 11px 'DM Mono', monospace; }
+
+
+/* Gap between the sheet controls panel and the sheet notepad */
+.note[data-kind="sheet"] { margin-top: 16px; }

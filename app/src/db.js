@@ -246,6 +246,15 @@ export async function importSheetTree(sheet, order) {
       made.forEach(r => { folderIds[r.order] = r.id })
     }
 
+    // Notes (imported as not visible to visitors)
+    const noteRows = []
+    if (sheet.note) noteRows.push({ sheet_id: newSheet.id, content: sheet.note })
+    sheet.folders.forEach((f, i) => { if (f.note) noteRows.push({ folder_id: folderIds[i], content: f.note }) })
+    if (noteRows.length) {
+      const { error } = await supabase.from('notes').insert(noteRows)
+      if (error) return fail(error)
+    }
+
     // 3. Links (bulk inserts in chunks)
     const linkRows = []
     sheet.folders.forEach((f, i) => {
