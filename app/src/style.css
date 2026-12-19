@@ -183,6 +183,7 @@ body,
 ══════════════════════════════════════════════════════════════════ */
 #brand {
   flex-shrink: 0;
+  width: 214px;   /* 20px bar padding + 214px + 14px gap = 248px: search starts where the main area starts */
   font-family: 'Syne', sans-serif;
   font-size: 20px;
   letter-spacing: -0.04em;
@@ -199,10 +200,60 @@ body,
 }
 
 #search-wrap {
-  flex: 1;
+  flex: 0 1 560px;
   position: relative;
-  max-width: 520px;
-  margin: 0 auto;
+  min-width: 180px;
+  margin: 0;
+}
+
+/* Owner tools, top right (desktop only; phones use #top-actions) */
+#top-tools {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.top-tool {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--b2);
+  border-radius: 6px;
+  background: none;
+  font-family: 'DM Sans', sans-serif;
+  font-size: 13px;
+  color: var(--dim);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.top-tool:hover {
+  background: var(--card2);
+  color: var(--white);
+}
+
+.top-tool-ico {
+  display: flex;
+  align-items: center;
+  color: var(--muted);
+}
+
+/* Narrower desktop windows: the buttons shrink to icons (names show on hover) */
+@media (max-width: 1100px) {
+  .top-tool {
+    width: 32px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .top-tool-label {
+    display: none;
+  }
 }
 
 #top-actions {
@@ -1702,7 +1753,16 @@ body,
     display: flex;
   }
 
+  #brand {
+    width: auto;
+  }
+
+  #top-tools {
+    display: none;
+  }
+
   #search-wrap {
+    flex: 1;
     margin: 0;
     min-width: 0;
   }

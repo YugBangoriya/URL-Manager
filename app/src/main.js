@@ -327,6 +327,24 @@ function initTopActions() {
   const bar = document.getElementById('top-actions')
   bar.innerHTML = ''
 
+  // Desktop tools, top right (owner only): Export backup, Import backup.
+  // Phones use the icon buttons below instead (this box is hidden there).
+  const tools = document.getElementById('top-tools')
+  tools.innerHTML = ''
+  if (!isViewer) {
+    const topTool = (label, icon, title, onClick) => {
+      const b = document.createElement('button')
+      b.className = 'top-tool'; b.title = title; b.setAttribute('aria-label', label)
+      const l = document.createElement('span'); l.className = 'top-tool-label'; l.textContent = label
+      const i = document.createElement('span'); i.className = 'top-tool-ico'; i.innerHTML = icon
+      b.append(l, i)
+      b.addEventListener('click', onClick)
+      tools.appendChild(b)
+    }
+    topTool('Export backup', SVG_EXPORT, 'Export data as JSON', exportData)
+    topTool('Import backup', SVG_IMPORT, 'Import a backup (adds it, replaces nothing)', importData)
+  }
+
   if (!isViewer) {
     // Export button (admin only)
     const expBtn = document.createElement('button')
@@ -1787,11 +1805,6 @@ function buildSidebarTools() {
     b.addEventListener('click', onClick)
     box.appendChild(b)
     return b
-  }
-
-  if (!isViewer) {
-    tool('Export backup', SVG_EXPORT, 'Export data as JSON', exportData)
-    tool('Import backup', SVG_IMPORT, 'Import a backup (adds it, replaces nothing)', importData)
   }
 
   const theme = document.createElement('button')
