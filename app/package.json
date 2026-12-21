@@ -4,12 +4,14 @@
   "description": "Personal URL manager — Phase 6, Supabase-backed",
   "type": "module",
   "scripts": {
-    "dev":     "vite",
-    "build":   "vite build",
+    "dev": "vite",
+    "build": "vite build",
     "preview": "vite preview"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.45.0"
+    "@supabase/supabase-js": "^2.45.0",
+    "jspdf": "4.2.1",
+    "jspdf-autotable": "5.0.9"
   },
   "devDependencies": {
     "vite": "^5.4.0"
