@@ -138,6 +138,7 @@ const SVG_SUN = `<svg width="15" height="15" viewBox="0 0 16 16" fill="none" str
 const SVG_MOON = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 10.5A6 6 0 0 1 5.5 2.5a6.1 6.1 0 1 0 8 8Z"/></svg>`
 const SVG_EXPORT = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 11v2a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-2"/><polyline points="5 7.5 8 10.5 11 7.5"/><line x1="8" y1="2" x2="8" y2="10.5"/></svg>`
 const SVG_IMPORT = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 11v2a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-2"/><polyline points="5 4.5 8 1.5 11 4.5"/><line x1="8" y1="11" x2="8" y2="1.5"/></svg>`
+const SVG_PDF = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 1.5H4a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V5z"/><polyline points="9.5 1.5 9.5 5 13 5"/><line x1="5.5" y1="8.5" x2="10.5" y2="8.5"/><line x1="5.5" y1="11" x2="10.5" y2="11"/></svg>`
 const SVG_LOGOUT = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3H3a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h3"/><polyline points="11 11 14 8 11 5"/><line x1="14" y1="8" x2="6" y2="8"/></svg>`
 const SVG_LOGIN = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3h3a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1h-3"/><polyline points="7 11 4 8 7 5"/><line x1="4" y1="8" x2="12" y2="8"/></svg>`
 const SVG_GLOBE = `<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M2 8h12M8 2c-2 2-3 4-3 6s1 4 3 6M8 2c2 2 3 4 3 6s-1 4-3 6"/></svg>`
@@ -327,6 +328,25 @@ function initTopActions() {
   const bar = document.getElementById('top-actions')
   bar.innerHTML = ''
 
+  // Desktop tools, top right (owner only): Export backup, Import backup.
+  // Phones use the icon buttons below instead (this box is hidden there).
+  const tools = document.getElementById('top-tools')
+  tools.innerHTML = ''
+  if (!isViewer) {
+    const topTool = (label, icon, title, onClick) => {
+      const b = document.createElement('button')
+      b.className = 'top-tool'; b.title = title; b.setAttribute('aria-label', label)
+      const l = document.createElement('span'); l.className = 'top-tool-label'; l.textContent = label
+      const i = document.createElement('span'); i.className = 'top-tool-ico'; i.innerHTML = icon
+      b.append(l, i)
+      b.addEventListener('click', onClick)
+      tools.appendChild(b)
+    }
+    topTool('Export backup', SVG_EXPORT, 'Export data as JSON', exportData)
+    topTool('Import backup', SVG_IMPORT, 'Import a backup (adds it, replaces nothing)', importData)
+    topTool('Export as PDF', SVG_PDF, 'Export sheets, folders and notepads as a PDF', exportPdf)
+  }
+
   if (!isViewer) {
     // Export button (admin only)
     const expBtn = document.createElement('button')
@@ -342,6 +362,13 @@ function initTopActions() {
     impBtn.innerHTML = SVG_IMPORT
     impBtn.addEventListener('click', importData)
 
+    // PDF export button (admin only)
+    const pdfBtn = document.createElement('button')
+    pdfBtn.className = 'tap-btn'
+    pdfBtn.title = 'Export as PDF'
+    pdfBtn.innerHTML = SVG_PDF
+    pdfBtn.addEventListener('click', exportPdf)
+
     // Logout button
     const outBtn = document.createElement('button')
     outBtn.className = 'tap-btn'
@@ -352,7 +379,7 @@ function initTopActions() {
       // onAuthChange handles the rest
     })
 
-    bar.append(expBtn, impBtn, outBtn)
+    bar.append(expBtn, impBtn, pdfBtn, outBtn)
   } else {
     // Login button (viewer mode)
     const inBtn = document.createElement('button')
@@ -439,6 +466,38 @@ function exportData() {
   a.click()
   document.body.removeChild(a)
   URL.revokeObjectURL(url)
+}
+
+// ══════════════════════════════════════════════════════════════════════
+// EXPORT AS PDF  (Phase 10, owner only)
+// Hands a plain copy of what is on screen to src/pdf.js, which shows the picker and builds
+// the file. That file (and the two PDF libraries) load only when this button is clicked.
+// Read-only: nothing here writes to the database.
+// ══════════════════════════════════════════════════════════════════════
+
+async function exportPdf() {
+  if (isViewer) return
+  await flushNotes()
+  const note = id => (notesReady() ? noteText(id) : undefined)
+  const byOrder = (a, b) => a.order - b.order
+  const sheets = orderedSheets().map(s => ({
+    id: s.id,
+    name: s.name,
+    note: note(s.id),
+    folders: [...s.folders].sort(byOrder).map(f => ({
+      id: f.id,
+      name: isUnsorted(f) ? UNSORTED_LABEL : f.name,
+      note: isUnsorted(f) ? undefined : note(f.id),
+      links: [...f.links].sort(byOrder).map(l => ({ name: l.name || '', url: l.url || '', description: l.description || '' }))
+    }))
+  }))
+  try {
+    const { openPdfExport } = await import('./pdf.js')
+    openPdfExport({ sheets, activeSheetId: activeSheet()?.id, notesReady: notesReady(), owner: 'Yug Bangoriya' })
+  } catch (err) {
+    console.error('PDF tools failed to load', err)
+    showNotice('Export as PDF', 'The PDF tools could not be loaded. Check your connection and try again.')
+  }
 }
 
 // ══════════════════════════════════════════════════════════════════════
@@ -1787,11 +1846,6 @@ function buildSidebarTools() {
     b.addEventListener('click', onClick)
     box.appendChild(b)
     return b
-  }
-
-  if (!isViewer) {
-    tool('Export backup', SVG_EXPORT, 'Export data as JSON', exportData)
-    tool('Import backup', SVG_IMPORT, 'Import a backup (adds it, replaces nothing)', importData)
   }
 
   const theme = document.createElement('button')

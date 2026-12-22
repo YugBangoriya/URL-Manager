@@ -183,6 +183,7 @@ body,
 ══════════════════════════════════════════════════════════════════ */
 #brand {
   flex-shrink: 0;
+  width: 214px;   /* 20px bar padding + 214px + 14px gap = 248px: search starts where the main area starts */
   font-family: 'Syne', sans-serif;
   font-size: 20px;
   letter-spacing: -0.04em;
@@ -199,10 +200,60 @@ body,
 }
 
 #search-wrap {
-  flex: 1;
+  flex: 0 1 560px;
   position: relative;
-  max-width: 520px;
-  margin: 0 auto;
+  min-width: 180px;
+  margin: 0;
+}
+
+/* Owner tools, top right (desktop only; phones use #top-actions) */
+#top-tools {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.top-tool {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--b2);
+  border-radius: 6px;
+  background: none;
+  font-family: 'DM Sans', sans-serif;
+  font-size: 13px;
+  color: var(--dim);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.top-tool:hover {
+  background: var(--card2);
+  color: var(--white);
+}
+
+.top-tool-ico {
+  display: flex;
+  align-items: center;
+  color: var(--muted);
+}
+
+/* Narrower desktop windows: the buttons shrink to icons (names show on hover) */
+@media (max-width: 1100px) {
+  .top-tool {
+    width: 32px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .top-tool-label {
+    display: none;
+  }
 }
 
 #top-actions {
@@ -597,6 +648,173 @@ body,
 .btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   EXPORT AS PDF PICKER  (Phase 10)
+   Same dialog family as the other pop-ups. Existing tokens only.
+══════════════════════════════════════════════════════════════════ */
+.dlg-box.pdf-box {
+  max-width: 540px;
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.pdf-intro {
+  margin-bottom: 14px;
+}
+
+.pdf-top {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+  padding: 0 8px;
+}
+
+.pdf-summary {
+  font-family: 'DM Mono', monospace;
+  font-size: 10px;
+  color: var(--muted);
+  text-align: right;
+}
+
+.pdf-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  margin-bottom: 16px;
+  padding: 4px;
+  background: var(--card);
+  border: 1px solid var(--b1);
+  border-radius: 8px;
+}
+
+.pdf-sheet {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px;
+  border-radius: 6px;
+}
+
+.pdf-sheet:hover {
+  background: var(--card2);
+}
+
+.pdf-chev {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  background: none;
+  border: none;
+  border-radius: 4px;
+  color: var(--muted);
+  cursor: pointer;
+  transform: rotate(-90deg);
+  transition: transform 0.15s;
+}
+
+.pdf-chev.open {
+  transform: rotate(0deg);
+}
+
+.pdf-chk {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 6px;
+  font-size: 13px;
+  color: var(--white);
+  cursor: pointer;
+}
+
+.pdf-chk input {
+  flex-shrink: 0;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--rust);
+  cursor: pointer;
+}
+
+.pdf-chk input:disabled {
+  cursor: not-allowed;
+}
+
+.pdf-all {
+  flex: 0 1 auto;
+  padding-left: 0;
+  font-weight: 500;
+}
+
+.pdf-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pdf-count {
+  flex-shrink: 0;
+  margin-left: auto;
+  font-family: 'DM Mono', monospace;
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.pdf-kids {
+  padding: 0 0 6px 28px;
+}
+
+.pdf-kids[hidden] {
+  display: none;
+}
+
+.pdf-kid {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 4px 8px;
+  font-size: 12.5px;
+  color: var(--dim);
+}
+
+.pdf-kid.pdf-chk {
+  padding: 4px 8px;
+  font-size: 12.5px;
+  color: var(--dim);
+}
+
+.pdf-sub {
+  padding-left: 30px;
+}
+
+.pdf-none {
+  padding-left: 32px;
+  color: var(--muted);
+}
+
+.pdf-hint {
+  margin: -6px 0 14px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.pdf-problems {
+  margin: -8px 0 20px;
+  padding-left: 18px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--dim);
 }
 
 /* ══════════════════════════════════════════════════════════════════
@@ -1702,7 +1920,16 @@ body,
     display: flex;
   }
 
+  #brand {
+    width: auto;
+  }
+
+  #top-tools {
+    display: none;
+  }
+
   #search-wrap {
+    flex: 1;
     margin: 0;
     min-width: 0;
   }
