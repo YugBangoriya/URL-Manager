@@ -207,7 +207,7 @@ const IMPORT_CHUNK = 500 // rows per bulk insert
  * halfway, that new sheet is renamed "[incomplete] ..." so it is easy to spot.
  * There is deliberately no delete anywhere in this function.
  *
- * sheet = { name, folders: [ { name, collapsed, links: [ { name, url, description } ] } ] }
+ * sheet = { name, tickBoxes?, folders: [ { name, collapsed, links: [ { name, url, description, ticked? } ] } ] }
  * Imported sheets are always private (is_public = false).
  *
  * Returns { data: { sheetId, folders, links }, error: null } on success, or
@@ -255,15 +255,27 @@ export async function importSheetTree(sheet, order) {
       if (error) return fail(error)
     }
 
-    // 3. Links (bulk inserts in chunks)
+    // 3. Links (bulk inserts in chunks). Cards that were ticked in the backup are remembered
+    //    by folder and position, then matched to the new rows so their ticks can be restored.
     const linkRows = []
+    const tickedAt = new Set()
     sheet.folders.forEach((f, i) => {
       f.links.forEach((l, j) => {
         linkRows.push({ folder_id: folderIds[i], name: l.name, url: l.url, description: l.description, order: j })
+        if (l.ticked) tickedAt.add(`${folderIds[i]}:${j}`)
       })
     })
+    const checkRows = sheet.tickBoxes ? [{ sheet_id: newSheet.id, is_on: true }] : []
     for (let i = 0; i < linkRows.length; i += IMPORT_CHUNK) {
-      const { error } = await supabase.from('links').insert(linkRows.slice(i, i + IMPORT_CHUNK))
+      const { data: made, error } = await supabase.from('links')
+        .insert(linkRows.slice(i, i + IMPORT_CHUNK)).select('id, folder_id, order')
+      if (error) return fail(error)
+      ;(made || []).forEach(r => { if (tickedAt.has(`${r.folder_id}:${r.order}`)) checkRows.push({ link_id: r.id, is_on: true }) })
+    }
+
+    // Tick marks (new rows only, same as everything else in an import)
+    for (let i = 0; i < checkRows.length; i += IMPORT_CHUNK) {
+      const { error } = await supabase.from('checks').insert(checkRows.slice(i, i + IMPORT_CHUNK))
       if (error) return fail(error)
     }
 

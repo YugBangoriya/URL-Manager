@@ -13,6 +13,7 @@ import { supabase } from './supabase.js'
 import { signInWithPassword, signInWithMagicLink, signOut, getSession, onAuthChange } from './auth.js'
 import { moveLink } from './db.js'
 import { initNotes, notepad, noteText, hasNotes, notesReady, hasDrafts, flushNotes } from './notes.js'
+import { checksReady, trackingOn, isTicked, setTracking, setTicked, loadChecks, clearChecks } from './checks.js'
 import {
   loadAllData,
   createSheet, renameSheet, deleteSheet, updateSheetOrder, touchSheet, setSheetPublic,
@@ -108,6 +109,9 @@ function setActiveSheet(id) {
 
 async function loadData() {
   await initNotes(isViewer, showConfirm)
+  // Tick marks are owner only: a visitor's page never even asks for them
+  if (isViewer) clearChecks()
+  else await loadChecks()
   const { data, error } = await loadAllData(!isViewer)
   if (error) {
     console.error('[urlmgr] loadData error', error)
@@ -452,9 +456,18 @@ async function logout() {
 }
 
 function exportData() {
-  if (!notesReady()) showConfirm('Backup without notes', 'Notes could not be loaded, so this backup does not include them.', () => {}, { okLabel: 'OK' })
+  const missing = [!notesReady() && 'notes', !checksReady() && 'tick marks'].filter(Boolean).join(' and ')
+  if (missing) showConfirm(`Backup without ${missing}`, `${missing[0].toUpperCase() + missing.slice(1)} could not be loaded, so this backup does not include them.`, () => {}, { okLabel: 'OK' })
+  const withTicks = checksReady()   // the switch of each sheet and the ticked cards travel with the backup
   const sheets = state.sheets.map(s => ({
-    ...s, note: noteText(s.id), folders: s.folders.map(f => ({ ...f, note: noteText(f.id) }))
+    ...s,
+    note: noteText(s.id),
+    ...(withTicks ? { tick_boxes: trackingOn(s.id) } : {}),
+    folders: s.folders.map(f => ({
+      ...f,
+      note: noteText(f.id),
+      ...(withTicks ? { links: f.links.map(l => (isTicked(l.id) ? { ...l, ticked: true } : l)) } : {})
+    }))
   }))
   const d = new Date()
   const ds = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -563,7 +576,8 @@ function parseImport(text) {
         return {
           name: importText(l.name, L.name, `A link name in "${fname}"`).trim(),
           url: importText(l.url, L.url, `A link URL in "${fname}"`).trim(),
-          description: importText(l.description, L.description, `A link description in "${fname}"`)
+          description: importText(l.description, L.description, `A link description in "${fname}"`),
+          ticked: l.ticked === true
         }
       })
       folderCount++
@@ -571,7 +585,7 @@ function parseImport(text) {
       return { name: fname, note, collapsed: fo.collapsed === true, links }
     })
     const note = importText(sh.note, L.description, `The note of "${name}"`)
-    return { name, note, folders }
+    return { name, note, folders, tickBoxes: sh.tick_boxes === true }
   })
 
   if (folderCount > L.folders) throw new Error(`This file has more than ${L.folders} folders.`)
@@ -1224,6 +1238,34 @@ function closeLinkMenus() {
   document.querySelectorAll('.lac-more').forEach(b => b.setAttribute('aria-expanded', 'false'))
 }
 
+// Tick marks (Phase 10). The screen follows the click at once; if the save fails it is undone.
+function paintTick(card, on) {
+  card.classList.toggle('ticked', on)
+  card.querySelector('.lk-tick')?.setAttribute('aria-checked', String(on))
+}
+
+async function doToggleTick(card, linkId) {
+  if (isViewer || !checksReady()) return
+  const on = !isTicked(linkId)
+  const saving = setTicked(linkId, on)
+  paintTick(card, on)
+  if (!(await saving)) {
+    paintTick(card, isTicked(linkId))
+    showNotice('Tick not saved', 'The tick could not be saved, so it was undone. Check your connection and try again.')
+  }
+}
+
+async function doToggleTracking(sheetId) {
+  if (isViewer || !checksReady()) return
+  const on = !trackingOn(sheetId)
+  const saving = setTracking(sheetId, on)
+  syncSheetChrome()
+  if (!(await saving)) {
+    syncSheetChrome()
+    showNotice('Setting not saved', 'The tick boxes switch could not be saved, so it was undone. Check your connection and try again.')
+  }
+}
+
 function buildLinkCard(sheetId, folderId, lk) {
   const card = document.createElement('div')
   card.className = 'link-card link-row'   // .link-row is kept: handlers and search find cards by it
@@ -1311,7 +1353,7 @@ function buildLinkCard(sheetId, folderId, lk) {
     // Pick up by the Drag button or any part that is not text or a button
     card.addEventListener('mousedown', e => {
       card.draggable = !card.querySelector('input, textarea') &&
-        !e.target.closest('.lc-inner, .lac:not(.lac-drag), .lk-menu')
+        !e.target.closest('.lc-inner, .lac:not(.lac-drag), .lk-menu, .lk-tick')
     })
     card.addEventListener('mouseup', () => { card.draggable = false })
 
@@ -1330,6 +1372,19 @@ function buildLinkCard(sheetId, folderId, lk) {
 
   top.append(tile, nmCell, actions)
   card.append(top, urlCell, descCell)
+
+  // Tick box, bottom right (owner only, and only on sheets where the switch is on).
+  // It is a button, not a form field: cards treat any form field inside them as "being edited".
+  if (!isViewer && checksReady()) {
+    const tick = document.createElement('button')
+    tick.className = 'lk-tick'; tick.type = 'button'
+    tick.setAttribute('role', 'checkbox'); tick.setAttribute('aria-label', 'Mark as done')
+    tick.title = 'Mark as done'
+    tick.innerHTML = `<span class="lk-box">${SVG_CHECK}</span>`
+    tick.addEventListener('click', e => { e.stopPropagation(); doToggleTick(card, lk.id) })
+    card.appendChild(tick)
+    paintTick(card, isTicked(lk.id))
+  }
   return card
 }
 
@@ -1435,6 +1490,14 @@ function syncSheetChrome() {
     visSw.setAttribute('aria-checked', String(!!sh.is_public))
     visSw.querySelector('.tool-switch')?.classList.toggle('on', !!sh.is_public)
   }
+  const ticking = !isViewer && checksReady() && trackingOn(sh.id)
+  set('cp-tick', ticking ? 'On' : 'Off')
+  const tickSw = document.getElementById('cp-tick-sw')
+  if (tickSw) {
+    tickSw.setAttribute('aria-checked', String(ticking))
+    tickSw.querySelector('.tool-switch')?.classList.toggle('on', ticking)
+  }
+  document.getElementById('main-area')?.classList.toggle('tracking', ticking)
   set('cp-edited', fmtDate(sh.last_edit_date))
   set('cp-contents', sheetCounts(sh))
   const title = document.querySelector('.sheet-title')
@@ -1530,6 +1593,15 @@ function buildSheetHead(sheet) {
     sw.append(value('cp-vis'), knob)
     sw.addEventListener('click', () => doToggleSheetPublic(sheet.id))
     row('Visibility', sw)
+  }
+  if (!isViewer && checksReady()) {
+    const tsw = document.createElement('button')
+    tsw.className = 'sw-btn'; tsw.id = 'cp-tick-sw'; tsw.setAttribute('role', 'switch')
+    tsw.title = 'Show a tick box on every card of this sheet. Only you can see it.'
+    const tknob = document.createElement('i'); tknob.className = 'tool-switch'
+    tsw.append(value('cp-tick'), tknob)
+    tsw.addEventListener('click', () => doToggleTracking(sheet.id))
+    row('Tick boxes', tsw)
   }
   row('Last edited', value('cp-edited'))
   row('Contents', value('cp-contents'))
