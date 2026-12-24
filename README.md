@@ -76,7 +76,9 @@ URL Manager organises links in three levels. **Sheets** are listed in a sidebar 
 - **Expand all** and **Collapse all** open or close every folder of a sheet, and an arrow beside SHEETS shrinks the sheet list to the sheet you're in.
 - Every sheet shows when it was last edited, so it's easy to tell whether a backup is out of date.
 - Dark by default, with a light mode. Works on a phone. (Reordering sheets and folders still needs a mouse; cards can be moved by touch.)
-- Export everything, notes included, as a JSON backup, and import it back whenever you need to.
+- Export everything, notes and tick marks included, as a JSON backup, and import it back whenever you need to. The three owner tools (**Export backup**, **Import backup** and **Export as PDF**) sit at the top right.
+- **Export as PDF** lets you pick sheets, folders and notepads and downloads a clean white page of tables, one row per link: Name, URL and Description.
+- Switch on **Tick boxes** for a sheet and every card gets a small checkbox. Tick a card and it turns green: places visited, skills installed. Only you can see it.
 
 ## It started as one HTML file
 
@@ -138,7 +140,7 @@ Once the app was in daily use I wanted to rework the layout and the information 
 
 What changed:
 
-- **A left sidebar** lists the sheets and the folders of the open sheet. Export, Import, the theme switch and log out live at the bottom of it.
+- **A left sidebar** lists the sheets and the folders of the open sheet. The theme switch and log out live at the bottom of it. (Export and Import moved to the top bar in the fifth pass.)
 - **Each sheet is one page.** A heading with a small controls panel (visibility, last edited, how many folders and links, delete), then every folder in order, with chips that jump to any of them.
 - **Links are cards** with a letter tile, the name, the URL and the description. Editing is still in place.
 - **A phone layout**, with sheets as chips at the top and a rename pencil beside the title.
@@ -173,6 +175,27 @@ How I kept it safe:
 
 The story of that phase is in [The Build Chronicle](https://github.com/YugBangoriya/URL-Manager/wiki/1.-The-Build-Chronicle).
 
+## The fifth pass: the top bar, a PDF export and tick boxes
+
+Two things were missing after a few weeks of daily use. I wanted to hand a sheet to someone as a document, and I wanted to track which of the places and tools I had saved I had actually tried, without the answer being visible to anyone who opens the public link.
+
+What changed:
+
+- **The owner tools moved to the top bar.** Export backup and Import backup left the sidebar for bordered buttons at the top right, next to a new **Export as PDF**. Search now starts where the main area starts. That gave the sidebar back to sheets and folders.
+- **Export as PDF.** A small window lists every sheet; open one to pick its folders and notepads, or tick everything. The result is a white A4 page per sheet with orange headings and a table per folder, three columns only, with my name at the bottom right. Web and email addresses stay clickable. If a name contains something the PDF font can't draw (emoji, Hindi or Gujarati letters, the rupee sign), the window tells me first and prints a "?" in its place.
+- **Tick boxes.** A switch in each sheet's controls panel, off by default, turns on a small checkbox at the bottom right of every card when the mouse is over it. A ticked card turns green and stays green. Switching the boxes off hides the green but keeps the ticks. Backups carry them, and importing a backup restores them.
+
+How I kept it safe:
+
+1. The ticks live in **one more new table**, again in a table of their own for the same reason as the notes: a visitor's read of a public row returns every column, whatever the page hides. This one has no visitor access at all, and not even I can remove a tick row directly. A row goes away only when its sheet or card does.
+2. The database change was one all-or-nothing script, explained in plain words first, tested on a stand-in database, and approved in writing before I ran it once. After it ran, a read-only query on the live project confirmed there is no visitor permission on the new table.
+3. The page that visitors get never even asks for the ticks.
+4. The PDF is built in the browser from what is already on screen. It writes nothing to the database. It is the first time I added packages (a PDF library and its table add-on), so I pinned exact versions, loaded them only when the button is clicked, and checked that the security audit showed nothing new.
+5. Two releases, each after a fresh Export and a preview test with the second login. My links were unchanged.
+6. The shared colour definitions are identical to the earlier versions. The green is the one new pair of colours, and it exists only on a ticked card.
+
+The story of that phase is in [The Build Chronicle](https://github.com/YugBangoriya/URL-Manager/wiki/1.-The-Build-Chronicle).
+
 ## How it was built
 
 I didn't write this code line by line, and I won't pretend otherwise. AI wrote it; I directed it. What I wanted to find out was whether the quality of the result depends on the quality of the instructions. In this project it did, every time.
@@ -193,7 +216,7 @@ The templates are in [The Method](https://github.com/YugBangoriya/URL-Manager/wi
 You can run your own copy for ₹0. Nothing in the process asks you to write code, only to copy, paste and click.
 
 1. Fork this repository.
-2. Create a free Supabase project and run `supabase-schema.sql`, then `supabase-add-notes.sql`, in its SQL editor (one after the other, each once).
+2. Create a free Supabase project and run `supabase-schema.sql`, then `supabase-add-notes.sql`, then `supabase-add-checks.sql`, in its SQL editor (one after the other, each once).
 3. Create your one user account in the Supabase dashboard, then switch off new sign-ups.
 4. Copy `app/.env.example` to `app/.env` and paste in your project URL and anon key.
 5. Run it locally with `npm install`, then `npm run dev`.
@@ -204,9 +227,11 @@ The complete walkthrough, including a table of everything that went wrong for me
 ## Things worth knowing
 
 - **Free Supabase projects pause after about a week of low activity.** If the live demo ever shows an error, that's the likely reason. One click in the Supabase dashboard brings it back with its data.
-- **The free plan has no automatic backups.** That's why Export exists. It saves everything, notes included, as a JSON file, and Import can bring it back. Import only ever adds: the file arrives as new private sheets at the end of your sheet list, and nothing already in your library is replaced or deleted.
+- **The free plan has no automatic backups.** That's why Export exists. It saves everything, notes and tick marks included, as a JSON file, and Import can bring it back. Import only ever adds: the file arrives as new private sheets at the end of your sheet list, and nothing already in your library is replaced or deleted.
 - **Public means public.** Anything in a public sheet can be read by anyone with the link. Private sheets stay private. A note is visible to visitors only if its own switch is on.
 - **Notes are text in the database, not a vault.** Don't keep passwords in them.
+- **Tick marks are private to the owner.** Visitors never see them, even on a public sheet. They load once per visit, so another device shows a change after a reload.
+- **The PDF export can't draw every character.** It uses a standard font, so emoji and non-Latin scripts print as a "?" (the export warns you first).
 - **It is single-owner by design.** If you run your own copy, you are its only user.
 
 ## What I left out on purpose
@@ -220,6 +245,7 @@ URL-Manager/
 ├── url-manager.html        First version: the single-file app (still works)
 ├── supabase-schema.sql     Tables, security policies, indexes. Run once in Supabase
 ├── supabase-add-notes.sql  Adds the notes table. Run once, after the schema
+├── supabase-add-checks.sql Adds the tick marks table. Run once, after the notes script
 ├── app/                    Current version (Vite + vanilla JavaScript)
 │   ├── index.html
 │   ├── package.json
@@ -231,6 +257,8 @@ URL-Manager/
 │       ├── auth.js         Login, logout, session
 │       ├── db.js           Every database operation
 │       ├── notes.js        Notepads: saving, live sync, visitor switch
+│       ├── checks.js       Tick marks: loading and saving (owner only)
+│       ├── pdf.js          Export as PDF: picker and builder (loaded when used)
 │       ├── main.js         App logic and rendering
 │       └── style.css       Design system
 ├── README.md
