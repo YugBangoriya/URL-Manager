@@ -12,6 +12,7 @@
 import { supabase } from './supabase.js'
 import { signInWithPassword, signInWithMagicLink, signOut, getSession, onAuthChange } from './auth.js'
 import { moveLink } from './db.js'
+import { fullAddress } from './links.js'
 import { initNotes, notepad, noteText, hasNotes, notesReady, hasDrafts, flushNotes } from './notes.js'
 import { checksReady, trackingOn, isTicked, setTracking, setTicked, loadChecks, clearChecks } from './checks.js'
 import {
@@ -744,6 +745,7 @@ async function doRenameSheet(id, name) {
 }
 
 async function doDeleteSheet(id) {
+  if (isViewer) return
   const idx = state.sheets.findIndex(s => s.id === id)
   if (idx < 0) return
   const sh = state.sheets[idx]
@@ -862,13 +864,15 @@ function startFolderRename(card, sheetId, folderId, nmEl) {
   inp.value = nmEl.textContent
   nmEl.replaceWith(inp)
   inp.focus(); inp.select()
+  const opened = inp.value
   let done = false
   const commit = () => {
     if (done) return; done = true
     const val = inp.value.trim() || nmEl.textContent
-    doRenameFolder(sheetId, folderId, val)
+    const changed = inp.value !== opened && val !== nmEl.textContent
+    if (changed) doRenameFolder(sheetId, folderId, val)
     inp.replaceWith(nmEl)
-    nmEl.textContent = val
+    if (changed) nmEl.textContent = val
   }
   const cancel = () => { if (done) return; done = true; inp.replaceWith(nmEl) }
   inp.addEventListener('blur', commit)
@@ -986,8 +990,15 @@ function startCellEdit(cell, sheetId, folderId, linkId, field) {
   })
   cell.appendChild(inp)
   inp.focus(); inp.select()
+  const opened = inp.value   // what the box holds before any typing
   let done = false
-  const commit = () => { if (done) return; done = true; doUpdateLink(sheetId, folderId, linkId, field, inp.value.trim()) }
+  const commit = () => {
+    if (done) return; done = true
+    const value = inp.value.trim()
+    // Nothing changed: put the text back and save nothing
+    if (inp.value === opened || value === original) { renderCellDisplay(cell, field, original); return }
+    doUpdateLink(sheetId, folderId, linkId, field, value)
+  }
   const cancel = () => { if (done) return; done = true; renderCellDisplay(cell, field, original) }
   inp.addEventListener('blur', commit)
   inp.addEventListener('keydown', e => {
@@ -1228,7 +1239,7 @@ function tileLetter(name) {
 function syncOpenBtn(a, url) {
   const ok = !!url && isSafeHref(url)
   a.classList.toggle('lac-disabled', !ok)
-  if (ok) { a.href = url; a.title = 'Open link' }
+  if (ok) { a.href = fullAddress(url); a.title = 'Open link' }
   else { a.removeAttribute('href'); a.title = url ? "Can't open this kind of link" : 'No URL to open' }
 }
 
