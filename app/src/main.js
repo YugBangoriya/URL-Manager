@@ -1652,7 +1652,7 @@ function watchCurrentFolder() {
     entries.forEach(en => { if (en.isIntersecting) visible.add(en.target); else visible.delete(en.target) })
     const first = cards.find(c => visible.has(c))
     if (first) setCurrentFolder(first.dataset.fid)
-  }, { root: area, rootMargin: '-70px 0px -55% 0px' })
+  }, { root: area, rootMargin: (matchMedia('(max-width: 820px)').matches ? '-120px' : '-70px') + ' 0px -55% 0px' })
   cards.forEach(c => _folderObserver.observe(c))
 }
 
