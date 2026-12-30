@@ -1,7 +1,8 @@
 -- ═══════════════════════════════════════════════════════════════════════
 -- URL Manager — Phase 6 Supabase Schema
 -- Run this entire file in: Supabase Dashboard → SQL Editor → New Query
--- Execute once. Safe to re-run (IF NOT EXISTS guards included).
+-- Run ONCE, on a new empty project. Do not run it again: a second run
+-- stops with "already exists" errors.
 -- ═══════════════════════════════════════════════════════════════════════
 
 
@@ -150,6 +151,17 @@ CREATE INDEX IF NOT EXISTS idx_folders_order     ON folders (sheet_id, "order");
 CREATE INDEX IF NOT EXISTS idx_links_folder_id   ON links   (folder_id);
 CREATE INDEX IF NOT EXISTS idx_links_user_id     ON links   (user_id);
 CREATE INDEX IF NOT EXISTS idx_links_order       ON links   (folder_id, "order");
+
+
+-- ══════════════════════════════════════════════════════════════════════
+-- PERMISSIONS
+-- New Supabase projects do not grant these automatically. They let the
+-- app reach the tables; the row-level security policies above still
+-- decide which rows each person can see or change.
+-- ══════════════════════════════════════════════════════════════════════
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON sheets, folders, links TO authenticated;
+GRANT SELECT ON sheets, folders, links TO anon;
 
 
 -- ══════════════════════════════════════════════════════════════════════
