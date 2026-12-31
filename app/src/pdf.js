@@ -4,6 +4,7 @@
 // the database. It receives a plain copy of the data, shows a picker, and builds the file.
 import { jsPDF } from 'jspdf'
 import autoTable from 'jspdf-autotable'
+import { fullAddress } from './links.js'
 
 // Colours are the light-theme values of the existing tokens (white page, dark text, rust headings).
 const RUST = [183, 65, 14]     // --rust
@@ -44,7 +45,7 @@ export function cleanText(value) {
 }
 
 const clean = v => cleanText(v).text
-const safeLink = url => /^(https?:|mailto:)/i.test(String(url).trim())
+const safeLink = url => /^(https?:|mailto:)/i.test(String(fullAddress(url)).trim())
 
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const pad = n => String(n).padStart(2, '0')
@@ -132,7 +133,7 @@ export function buildPdf(sheets, owner, when = new Date()) {
       },
       didDrawCell: d => {
         if (d.section === 'body' && d.column.index === 1 && safeLink(d.cell.raw?.url ?? '')) {
-          doc.link(d.cell.x, d.cell.y, d.cell.width, d.cell.height, { url: d.cell.raw.url.trim() })
+          doc.link(d.cell.x, d.cell.y, d.cell.width, d.cell.height, { url: fullAddress(d.cell.raw.url).trim() })
         }
       }
     })
